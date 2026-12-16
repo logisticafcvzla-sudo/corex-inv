@@ -1,0 +1,2172 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>COREX INV — Control de Inventario Físico</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+  <script id="tailwind-config">
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#FFC174', 'on-primary': '#472A00', 'primary-container': '#F59E0B', 'on-primary-container': '#2A1700',
+        'secondary': '#4EDEA3', 'on-secondary': '#003824', 'secondary-container': '#00A572', 'on-secondary-container': '#002114',
+        'tertiary': '#8FD5FF', 'on-tertiary': '#00344A', 'error': '#FFB4AB', 'on-error': '#690005',
+        'error-container': '#93000A', 'on-error-container': '#FFDAD6',
+        'background': '#121316', 'on-background': '#E3E2E6', 'surface': '#121316',
+        'surface-container-lowest': '#0D0E11', 'surface-container-low': '#1B1B1F', 'surface-container': '#1F1F23',
+        'surface-container-high': '#292A2D', 'surface-container-highest': '#343538',
+        'on-surface': '#E3E2E6', 'on-surface-variant': '#C7C6CA', 'outline': '#919094', 'outline-variant': '#46464A',
+      },
+      borderRadius: { 'sm': '6px', 'DEFAULT': '10px', 'md': '14px', 'lg': '16px', 'xl': '20px', 'full': '9999px' },
+      spacing: { 'gutter-xs': '4px', 'gutter-sm': '8px', 'gutter-md': '12px', 'gutter-lg': '16px', 'gutter-xl': '20px', 'section': '24px', 'page-margin': '16px' },
+      fontFamily: { 'display': ['"Sora"', 'sans-serif'], 'headline': ['"Sora"', 'sans-serif'], 'title': ['"Instrument Sans"', 'sans-serif'], 'body': ['"Instrument Sans"', 'sans-serif'], 'label': ['"Instrument Sans"', 'sans-serif'], 'mono': ['"Red Hat Mono"', 'monospace'] },
+    },
+  },
+};
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Red+Hat+Mono:wght@500;600;700&family=Roboto+Mono:wght@400;500;700&family=Sora:wght@600;700;800;900&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    * { -webkit-tap-highlight-color: transparent; }
+
+    body {
+      font-family: 'Instrument Sans', -apple-system, sans-serif;
+      background: #060708;
+      color: #E3E2E6;
+      min-height: 100vh;
+      margin: 0;
+      overflow-x: hidden;
+    }
+
+    /* ============================================================
+       FONDOS ANIMADOS (DATA RAIN + AURORA + ESCANEO)
+    ============================================================ */
+    .bg-layer { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+    .bg-layer::before {
+      content: ''; position: absolute; width: 900px; height: 900px;
+      top: 50%; left: 50%; transform: translate(-50%, -55%);
+      background: radial-gradient(circle, rgba(245,158,11,0.13) 0%, rgba(245,158,11,0.03) 35%, transparent 65%);
+      filter: blur(40px); animation: auroraBreath 10s ease-in-out infinite;
+    }
+    @keyframes auroraBreath { 0%, 100% { opacity: 0.9; transform: translate(-50%, -55%) scale(1); } 50% { opacity: 1; transform: translate(-50%, -55%) scale(1.08); } }
+    .bg-layer::after {
+      content: ''; position: absolute; width: 600px; height: 600px;
+      bottom: -250px; right: -150px;
+      background: radial-gradient(circle, rgba(78,222,163,0.11) 0%, transparent 65%);
+      filter: blur(50px); animation: glowFloat 14s ease-in-out infinite;
+    }
+    @keyframes glowFloat { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(-60px, -30px) scale(1.1); } }
+
+    .grid-bg {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      background-image: linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
+      background-size: 56px 56px;
+      mask-image: radial-gradient(circle at 50% 40%, black 0%, transparent 80%);
+      -webkit-mask-image: radial-gradient(circle at 50% 40%, black 0%, transparent 80%);
+    }
+    #dataRainCanvas { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
+    .scan-line {
+      position: fixed; left: 0; right: 0; height: 2px; z-index: 3; pointer-events: none;
+      background: linear-gradient(90deg, transparent, rgba(255,193,116,0.5) 20%, rgba(78,222,163,0.7) 50%, rgba(255,193,116,0.5) 80%, transparent);
+      box-shadow: 0 0 20px rgba(255,193,116,0.5), 0 0 40px rgba(78,222,163,0.4);
+      animation: scanMove 11s linear infinite; opacity: 0.7;
+    }
+    @keyframes scanMove { 0% { top: -2%; opacity: 0; } 10% { opacity: 0.7; } 90% { opacity: 0.7; } 100% { top: 102%; opacity: 0; } }
+    .vignette { position: fixed; inset: 0; z-index: 2; pointer-events: none; background: radial-gradient(ellipse at center, transparent 30%, rgba(6,7,8,0.8) 100%); }
+
+    /* ============================================================
+       LOGIN PREMIUM
+    ============================================================ */
+    .logo-wrapper { position: relative; width: 104px; height: 104px; display: flex; align-items: center; justify-content: center; }
+    .logo-ring { position: absolute; inset: 0; border-radius: 26px; border: 1.5px solid rgba(245, 158, 11, 0.4); animation: ringPulse 3s ease-out infinite; }
+    .logo-ring:nth-child(2) { animation-delay: 1.5s; }
+    @keyframes ringPulse { 0% { transform: scale(1); opacity: 0.8; } 100% { transform: scale(1.45); opacity: 0; } }
+    .logo-box {
+      width: 96px; height: 96px; border-radius: 24px;
+      background: linear-gradient(145deg, #26272c 0%, #121317 100%);
+      border: 1px solid rgba(255, 193, 116, 0.4);
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 0 55px rgba(245, 158, 11, 0.38), 0 0 0 1px rgba(255, 255, 255, 0.05) inset, 0 14px 32px rgba(0, 0, 0, 0.65);
+      position: relative; z-index: 2; overflow: hidden;
+    }
+    .logo-box img { max-width: 78%; max-height: 78%; object-fit: contain; }
+
+    @keyframes popIn { 0% { transform: scale(0.7) translateY(20px); opacity: 0; } 60% { transform: scale(1.06) translateY(-4px); opacity: 1; } 100% { transform: scale(1) translateY(0); opacity: 1; } }
+    @keyframes slideUp { 0% { transform: translateY(24px); opacity: 0; } 100% { transform: translateY(0); opacity: 1; } }
+    @keyframes fadeIn { 0% { opacity: 0; } 100% { opacity: 1; } }
+    .anim-logo { opacity: 0; animation: popIn 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) 0.1s forwards; }
+    .anim-tag { opacity: 0; animation: slideUp 0.5s ease-out 0.4s forwards; }
+    .anim-title { opacity: 0; animation: slideUp 0.6s ease-out 0.5s forwards; }
+    .anim-sub { opacity: 0; animation: slideUp 0.6s ease-out 0.6s forwards; }
+    .anim-badge { opacity: 0; animation: slideUp 0.6s ease-out 0.7s forwards; }
+    .anim-card { opacity: 0; animation: slideUp 0.7s cubic-bezier(0.2, 0, 0, 1) 0.8s forwards; }
+    .anim-foot { opacity: 0; animation: fadeIn 0.8s ease-out 1.4s forwards; }
+
+    .tagline { font-size: 10px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: rgba(255, 193, 116, 0.9); text-shadow: 0 0 20px rgba(245, 158, 11, 0.45); }
+
+    .status-badge { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: rgba(19, 20, 24, 0.85); border: 1px solid rgba(78, 222, 163, 0.25); backdrop-filter: blur(8px); box-shadow: 0 0 20px rgba(78, 222, 163, 0.12); }
+    .pulse-dot { position: relative; width: 8px; height: 8px; background: #4EDEA3; border-radius: 50%; box-shadow: 0 0 8px #4EDEA3; }
+    .pulse-dot::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: #4EDEA3; animation: pulseRing 2s ease-out infinite; }
+    @keyframes pulseRing { 0% { transform: scale(1); opacity: 0.8; } 100% { transform: scale(2.6); opacity: 0; } }
+
+    .premium-card { position: relative; background: rgba(19, 20, 24, 0.84); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); border-radius: 24px; border: 1px solid rgba(70, 70, 74, 0.6); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.04) inset, 0 1px 0 rgba(255, 255, 255, 0.08) inset; overflow: hidden; z-index: 5; }
+    .premium-card::before { content: ''; position: absolute; top: 0; left: 10%; right: 10%; height: 1px; background: linear-gradient(90deg, transparent, rgba(255, 193, 116, 0.85), rgba(78, 222, 163, 0.85), transparent); }
+    .premium-card::after { content: ''; position: absolute; top: -100px; left: 50%; transform: translateX(-50%); width: 300px; height: 200px; background: radial-gradient(circle, rgba(245, 158, 11, 0.15) 0%, transparent 70%); pointer-events: none; }
+
+    .field-label { display: flex; align-items: center; gap: 6px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.2px; color: #9a9aa2; margin-bottom: 8px; }
+    .field-label .material-symbols-outlined { font-size: 14px; color: #FFC174; }
+    .field-wrap { position: relative; display: flex; align-items: center; border-radius: 14px; background: #0D0E11; border: 1.5px solid #2a2b30; transition: all 0.25s cubic-bezier(0.2, 0, 0, 1); }
+    .field-wrap:hover { border-color: #3d3e45; }
+    .field-wrap:focus-within { border-color: #F59E0B; box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.12), 0 0 24px rgba(245, 158, 11, 0.1); background: #0f1013; }
+    .field-wrap .icon-left { position: absolute; left: 16px; color: #6b6b73; font-size: 22px; pointer-events: none; transition: color 0.25s; }
+    .field-wrap:focus-within .icon-left { color: #FFC174; }
+    .field-wrap input, .field-wrap select { width: 100%; min-height: 54px; background: transparent !important; border: none !important; outline: none !important; color: #E3E2E6 !important; font-size: 15px; font-weight: 500; font-family: inherit; padding: 0 16px 0 50px; appearance: none; -webkit-appearance: none; -moz-appearance: none; }
+    .field-wrap input:-webkit-autofill, .field-wrap input:-webkit-autofill:hover, .field-wrap input:-webkit-autofill:focus, .field-wrap input:-webkit-autofill:active { -webkit-box-shadow: 0 0 0 1000px #0D0E11 inset !important; -webkit-text-fill-color: #E3E2E6 !important; transition: background-color 9999s ease-in-out 0s; }
+    .field-wrap input::placeholder { color: #55565e; }
+    .field-wrap select option { background: #1B1B1F; color: #E3E2E6; padding: 10px; }
+    .icon-right { position: absolute; right: 16px; color: #6b6b73; font-size: 22px; pointer-events: none; transition: all 0.25s; }
+    .field-wrap:focus-within .icon-right { color: #FFC174; transform: rotate(180deg); }
+
+    .btn-ingresar { position: relative; width: 100%; min-height: 56px; border: none; border-radius: 14px; font-weight: 700; font-size: 15px; letter-spacing: 0.3px; cursor: pointer; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; gap: 12px; color: #2A1700; background: linear-gradient(135deg, #FFC174 0%, #F59E0B 45%, #d97706 100%); background-size: 200% 200%; box-shadow: 0 8px 24px rgba(245, 158, 11, 0.4), 0 0 0 1px rgba(255, 193, 116, 0.3) inset, 0 1px 0 rgba(255, 255, 255, 0.4) inset; transition: all 0.3s cubic-bezier(0.2, 0, 0, 1); animation: shimmerGradient 4s ease infinite; }
+    @keyframes shimmerGradient { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+    .btn-ingresar:hover { transform: translateY(-2px); box-shadow: 0 12px 32px rgba(245, 158, 11, 0.55), 0 0 0 1px rgba(255, 193, 116, 0.5) inset, 0 1px 0 rgba(255, 255, 255, 0.5) inset; }
+    .btn-ingresar:active { transform: translateY(0); }
+    .btn-arrow-circle { width: 28px; height: 28px; border-radius: 50%; background: rgba(42, 23, 0, 0.15); display: inline-flex; align-items: center; justify-content: center; transition: transform 0.25s; }
+    .btn-ingresar:hover .btn-arrow-circle { transform: translateX(4px); background: rgba(42, 23, 0, 0.25); }
+
+    .admin-toggle { width: 100%; min-height: 42px; border-radius: 12px; background: rgba(19, 20, 24, 0.55); border: 1px dashed rgba(70, 70, 74, 0.7); color: #8a8a92; font-weight: 600; font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: all 0.25s; font-family: inherit; margin-top: 14px; }
+    .admin-toggle:hover { border-color: rgba(255, 193, 116, 0.45); color: #FFC174; background: rgba(27, 27, 31, 0.8); }
+    .admin-toggle .arrow { transition: transform 0.3s cubic-bezier(0.2, 0, 0, 1); font-size: 18px; }
+    .admin-toggle.expanded .arrow { transform: rotate(90deg); }
+    .admin-panel { max-height: 0; overflow: hidden; transition: max-height 0.4s cubic-bezier(0.2, 0, 0, 1), margin-top 0.3s; }
+    .admin-panel.open { max-height: 200px; margin-top: 12px; }
+    .btn-secondary { width: 100%; min-height: 50px; border-radius: 12px; background: rgba(27, 27, 31, 0.8); border: 1px solid rgba(70, 70, 74, 0.6); color: #C7C6CA; font-weight: 600; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 12px; padding: 0 16px; transition: all 0.25s; font-family: inherit; }
+    .btn-secondary:hover { background: rgba(41, 42, 45, 0.95); border-color: rgba(255, 193, 116, 0.45); color: #FFC174; transform: translateX(2px); }
+    .btn-secondary .icon-bubble { width: 32px; height: 32px; border-radius: 10px; background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.2); display: inline-flex; align-items: center; justify-content: center; color: #FFC174; flex-shrink: 0; }
+    .btn-secondary.danger .icon-bubble { background: rgba(255, 180, 171, 0.08); border-color: rgba(255, 180, 171, 0.2); color: #FFB4AB; }
+    .btn-secondary.danger:hover { border-color: rgba(255, 180, 171, 0.6); color: #FFB4AB; }
+
+    .corner-tag { position: fixed; top: 16px; right: 16px; z-index: 20; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: rgba(19, 20, 24, 0.85); border: 1px solid rgba(70, 70, 74, 0.6); backdrop-filter: blur(8px); font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: #8a8a92; font-family: 'Red Hat Mono', monospace; }
+    .corner-tag .dot { width: 6px; height: 6px; border-radius: 50%; background: #4EDEA3; box-shadow: 0 0 8px #4EDEA3; }
+
+    .login-screen { transition: opacity 0.35s ease-out, transform 0.35s ease-out; }
+    .login-screen.exiting { opacity: 0; transform: translateY(-24px); pointer-events: none; }
+    .ripple { position: absolute; border-radius: 50%; background: rgba(255, 255, 255, 0.55); transform: scale(0); animation: rippleAnim 0.65s ease-out; pointer-events: none; }
+    @keyframes rippleAnim { to { transform: scale(4); opacity: 0; } }
+
+    /* ============================================================
+       APP INTERNA
+    ============================================================ */
+    .app-header {
+      position: sticky; top: 0; z-index: 30;
+      background: rgba(19, 20, 24, 0.92);
+      backdrop-filter: blur(18px);
+      border-bottom: 1px solid rgba(70, 70, 74, 0.5);
+      padding: 12px 16px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .app-header .header-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .app-header .header-logo { width: 36px; height: 36px; border-radius: 10px; background: #1B1B1F; border: 1px solid rgba(255,193,116,0.3); padding: 4px; object-fit: contain; flex-shrink: 0; }
+    .app-header .header-text { display: flex; flex-direction: column; min-width: 0; }
+    .app-header .header-title { font-family: 'Sora', sans-serif; font-weight: 800; font-size: 15px; letter-spacing: 0.5px; color: #E3E2E6; }
+    .app-header .header-sub { font-size: 10px; font-weight: 600; color: #FFC174; text-transform: uppercase; letter-spacing: 0.8px; }
+
+    .main-scroll { flex: 1; padding: 16px; padding-bottom: 96px; max-width: 480px; margin: 0 auto; width: 100%; }
+
+    .nav-bottom {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 30;
+      background: rgba(19, 20, 24, 0.95);
+      backdrop-filter: blur(18px);
+      border-top: 1px solid rgba(70, 70, 74, 0.5);
+      padding: 8px 16px;
+    }
+    .nav-bottom-inner { max-width: 480px; margin: 0 auto; display: grid; gap: 8px; }
+    .nav-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      min-height: 48px; border-radius: 12px; font-weight: 600; font-size: 13px;
+      cursor: pointer; border: 1px solid rgba(70, 70, 74, 0.6);
+      background: #1B1B1F; color: #C7C6CA; transition: all 0.2s; font-family: inherit;
+    }
+    .nav-btn:hover { background: #292A2D; color: #FFC174; border-color: rgba(255,193,116,0.4); }
+    .nav-btn.activo { background: #292A2D; color: #FFC174; border-color: #FFC174; box-shadow: 0 0 16px rgba(245,158,11,0.2); }
+
+    .tarjeta-serial-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 12px; border-radius: 999px;
+      background: rgba(0, 165, 114, 0.18);
+      border: 1px solid rgba(78, 222, 163, 0.5);
+      color: #4EDEA3;
+      font-family: 'Red Hat Mono', monospace;
+      font-size: 11px; font-weight: 700; letter-spacing: 0.5px;
+      box-shadow: 0 0 14px rgba(78, 222, 163, 0.35);
+    }
+    .tarjeta-serial-badge.sin { background: rgba(147, 0, 10, 0.2); border-color: rgba(255,180,171,0.5); color: #FFB4AB; box-shadow: 0 0 14px rgba(255,180,171,0.2); }
+
+    .card-module {
+      background: rgba(19, 20, 24, 0.82);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(70, 70, 74, 0.55);
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+
+    /* ============================================================
+       BOTONES / INDICADORES DE TIPO DE CONTEO CON NEÓN
+    ============================================================ */
+    .tipo-badge {
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      min-height: 42px; border-radius: 10px; font-family: 'Red Hat Mono', monospace;
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;
+      background: rgba(19, 20, 24, 0.7);
+      border: 1.5px solid rgba(70, 70, 74, 0.6);
+      color: #6b6b73;
+      cursor: pointer;
+      transition: all 0.25s cubic-bezier(0.2, 0, 0, 1);
+      padding: 0 6px;
+    }
+    .tipo-badge:hover:not(:disabled) {
+      border-color: #8a8a92;
+      color: #C7C6CA;
+    }
+    .tipo-badge:disabled {
+      cursor: not-allowed;
+      opacity: 0.45;
+    }
+    .tipo-badge.activo-1 {
+      color: #4EDEA3;
+      border-color: #4EDEA3;
+      background: rgba(78, 222, 163, 0.14);
+      box-shadow: 0 0 12px rgba(78, 222, 163, 0.65), 0 0 24px rgba(78, 222, 163, 0.28), inset 0 0 8px rgba(78, 222, 163, 0.18);
+      opacity: 1;
+    }
+    .tipo-badge.activo-2 {
+      color: #FFC174;
+      border-color: #FFC174;
+      background: rgba(245, 158, 11, 0.14);
+      box-shadow: 0 0 12px rgba(245, 158, 11, 0.65), 0 0 24px rgba(245, 158, 11, 0.28), inset 0 0 8px rgba(245, 158, 11, 0.18);
+      opacity: 1;
+    }
+    .tipo-badge.activo-3 {
+      color: #FFB4AB;
+      border-color: #FFB4AB;
+      background: rgba(147, 0, 10, 0.22);
+      box-shadow: 0 0 12px rgba(255, 180, 171, 0.65), 0 0 24px rgba(255, 180, 171, 0.28), inset 0 0 8px rgba(255, 180, 171, 0.18);
+      opacity: 1;
+    }
+
+    /* ============================================================
+       HOJA TAMAÑO CARTA Y TARJETAS (FOLIOPRINT)
+    ============================================================ */
+    .hoja {
+      width: 21.59cm;
+      height: 27.94cm;
+      background: #ffffff;
+      color: #000000;
+      padding: 0.4cm;
+      display: flex;
+      flex-direction: column;
+      gap: 0.32cm;
+      box-shadow: 0 8px 28px rgba(26, 28, 26, 0.12), 0 1px 4px rgba(26, 28, 26, 0.08);
+      border: 1px solid #d4d3d0;
+      page-break-after: always;
+      position: relative;
+      font-family: 'Work Sans', Arial, sans-serif;
+      margin: 0 auto;
+      box-sizing: border-box;
+    }
+
+    .tarjeta {
+      flex: 1;
+      border: 1.5px solid #000000;
+      display: flex;
+      flex-direction: row;
+      background: #ffffff;
+      color: #000000;
+      overflow: hidden;
+      box-sizing: border-box;
+      min-height: 0;
+    }
+
+    .lomo-colgar {
+      width: 2.15cm;
+      border-right: 1.5px dashed #000000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.22cm 0.12cm;
+      background: #ffffff;
+      position: relative;
+    }
+    .lomo-agujero {
+      width: 16px; height: 16px;
+      border: 1.5px solid #000000;
+      border-radius: 50%;
+      position: relative; flex-shrink: 0;
+    }
+    .lomo-agujero::before, .lomo-agujero::after { content: ''; position: absolute; background: #000; }
+    .lomo-agujero::before { width: 1px; height: 6px; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+    .lomo-agujero::after { width: 6px; height: 1px; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+
+    .lomo-texto-vertical {
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      font-size: 7.5pt; font-weight: 700;
+      letter-spacing: 0.8px; text-transform: uppercase;
+      color: #000; text-align: center; line-height: 1.1;
+    }
+    .lomo-serial-box { width: 100%; border: 1.5px solid #000; padding: 3px 2px; text-align: center; }
+    .lomo-serial-box span { display: block; font-size: 6pt; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; border-bottom: 1px solid #000; padding-bottom: 1px; margin-bottom: 2px; }
+    .lomo-serial-box strong { display: block; font-family: 'Roboto Mono', monospace; font-size: 8.5pt; font-weight: 700; letter-spacing: -0.2px; word-break: break-all; }
+    .lomo-fecha { width: 100%; font-family: 'Roboto Mono', monospace; font-size: 7pt; font-weight: 700; text-align: center; line-height: 1.25; border: 1px solid #000; padding: 2px; }
+
+    .bloque-conteo {
+      flex: 1;
+      border-right: 1.5px dashed #000;
+      display: flex; flex-direction: column;
+      padding: 0.18cm 0.24cm; min-width: 0;
+    }
+    .conteo-header {
+      display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1.5px solid #000; padding-bottom: 3px; margin-bottom: 4px; gap: 4px;
+    }
+    .conteo-badge { background: #000; color: #fff; font-size: 7.5pt; font-weight: 700; padding: 2px 6px; letter-spacing: 0.5px; text-transform: uppercase; white-space: nowrap; }
+    .conteo-serial { font-family: 'Roboto Mono', monospace; font-size: 9.5pt; font-weight: 700; letter-spacing: 0.2px; }
+
+    .conteo-meta-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+      margin-bottom: 4px; font-size: 6.5pt; font-weight: 600; text-transform: uppercase;
+      border-bottom: 1px solid #000; padding-bottom: 3px;
+    }
+    .conteo-empresa-wrap { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; }
+    .conteo-empresa { font-weight: 700; line-height: 1.15; word-break: break-word; }
+    .conteo-fecha { font-family: 'Roboto Mono', monospace; white-space: nowrap; flex-shrink: 0; }
+    .conteo-logo { max-height: 18px; max-width: 52px; width: auto; height: auto; object-fit: contain; filter: grayscale(100%) contrast(1.4); flex-shrink: 0; }
+    .talon-logo-wrap { display: flex; justify-content: center; align-items: center; margin-bottom: 3px; }
+    .talon-logo { max-height: 18px; max-width: 72px; width: auto; height: auto; object-fit: contain; filter: grayscale(100%) contrast(1.4); }
+
+    .qr-wrap { display: flex; justify-content: center; align-items: center; flex-shrink: 0; }
+    .qr-wrap svg { display: block; width: 44px; height: 44px; shape-rendering: crispEdges; }
+    .talon-qr-wrap { display: flex; justify-content: center; align-items: center; margin: 2px 0 4px 0; }
+    .talon-qr-wrap svg { display: block; width: 50px; height: 50px; shape-rendering: crispEdges; }
+    .qr-fields-row { display: flex; align-items: flex-start; gap: 6px; margin-bottom: 4px; }
+    .qr-fields-col { flex: 1; min-width: 0; }
+
+    .campo { display: flex; flex-direction: column; margin-bottom: 4px; }
+    .campo label { font-size: 6pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 1px; }
+    .campo .linea {
+      border-bottom: 1px solid #000; min-height: 15px;
+      display: flex; align-items: flex-end; padding: 0 2px 1px 2px;
+      font-family: 'Roboto Mono', monospace; font-size: 8.5pt; font-weight: 700; line-height: 1.15;
+    }
+    .campo .linea.desc-text {
+      font-family: 'Work Sans', Arial, sans-serif; font-size: 7.5pt; font-weight: 600;
+      min-height: 22px; align-items: center;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .campo-row { display: flex; gap: 8px; margin-bottom: 4px; }
+    .campo-row .campo { flex: 1; margin-bottom: 0; min-width: 0; }
+
+    .notas-box { margin-top: 2px; border: 1px solid #000; padding: 3px 4px; flex: 1; display: flex; flex-direction: column; min-height: 36px; }
+    .notas-box label { font-size: 5.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 2px; }
+    .notas-lineas { flex: 1; background-image: linear-gradient(to bottom, transparent 12px, #000 12px, #000 13px); background-size: 100% 13px; }
+
+    .firma-conteo { margin-top: 10px; text-align: center; font-size: 6.5pt; font-weight: 600; text-transform: uppercase; border-top: 1px solid #000; padding-top: 2px; }
+
+    .talon-control { width: 5.1cm; display: flex; flex-direction: column; padding: 0.18cm 0.22cm; background: #fff; }
+    .talon-titulo { font-size: 8pt; font-weight: 700; text-align: center; border-bottom: 1.5px solid #000; padding-bottom: 3px; margin-bottom: 3px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .talon-serial { text-align: center; font-family: 'Roboto Mono', monospace; font-size: 9pt; font-weight: 700; margin-bottom: 2px; }
+    .control-campo { border: 1px solid #000; padding: 3px 4px; margin-bottom: 4px; }
+    .control-campo label { display: block; font-size: 5.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; margin-bottom: 1px; }
+    .control-campo .linea-corta { border-bottom: 1px solid #000; min-height: 13px; display: flex; align-items: flex-end; padding-left: 2px; font-family: 'Roboto Mono', monospace; font-size: 7.5pt; font-weight: 700; }
+    .control-diferencias { display: flex; gap: 4px; margin-top: auto; }
+    .control-diferencias .control-campo { flex: 1; margin-bottom: 0; text-align: center; }
+    .control-diferencias .control-campo span { font-size: 5.5pt; font-weight: 700; display: block; margin-bottom: 2px; text-transform: uppercase; }
+
+    /* ============================================================
+       IMPRESIÓN UNIFICADA (TARJETAS Y ACTA DE CIERRE)
+    ============================================================ */
+    #printArea { display: none; }
+    @media print {
+      * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+      html, body {
+        background: #ffffff !important;
+        color: #000000 !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+      body > *:not(#printArea) { display: none !important; }
+      .no-print, #loginScreen, .app-header, .nav-bottom, .bg-layer, .grid-bg, #dataRainCanvas, .scan-line, .vignette, .corner-tag { display: none !important; }
+      #printArea {
+        display: block !important;
+        position: static !important;
+        width: 100% !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+      @page { size: letter portrait; margin: 0; }
+
+      /* Tarjetas FolioPrint */
+      #printArea .hoja {
+        margin: 0 !important;
+        box-shadow: none !important;
+        border: none !important;
+        width: 21.59cm !important;
+        height: 27.94cm !important;
+        padding: 0.35cm !important;
+        gap: 0.28cm !important;
+        page-break-after: always !important;
+        break-after: page !important;
+      }
+      #printArea .hoja:last-child { page-break-after: auto !important; break-after: auto !important; }
+      #printArea .tarjeta { flex: 1 1 0 !important; min-height: 0 !important; }
+
+      /* Acta de Cierre */
+      #printArea .print-acta {
+        display: block !important;
+        width: 100% !important;
+        padding: 1.2cm !important;
+        box-sizing: border-box !important;
+        font-family: Arial, Helvetica, sans-serif !important;
+        font-size: 10px !important;
+        line-height: 1.35 !important;
+        color: #000 !important;
+      }
+      #printArea .print-acta h2 { font-size: 13px !important; text-align: center !important; margin: 6px 0 8px !important; letter-spacing: 0.4px !important; }
+      #printArea .print-acta p { font-size: 9.5px !important; text-align: justify !important; margin: 0 0 10px !important; }
+      #printArea .print-acta table { width: 100% !important; border-collapse: collapse !important; font-size: 9px !important; table-layout: fixed !important; }
+      #printArea .print-acta thead { display: table-header-group !important; }
+      #printArea .print-acta tr { page-break-inside: avoid !important; }
+      #printArea .print-acta th, #printArea .print-acta td { border: 1px solid #000 !important; padding: 3px 5px !important; word-wrap: break-word !important; }
+      #printArea .print-acta th { background: #e6e6e6 !important; font-weight: 700 !important; font-size: 9px !important; text-align: center !important; }
+      #printArea .print-acta td:nth-child(1) { text-align: left !important; font-family: 'Courier New', monospace !important; white-space: nowrap !important; }
+      #printArea .print-acta td:nth-child(3),
+      #printArea .print-acta td:nth-child(4),
+      #printArea .print-acta td:nth-child(5) { text-align: right !important; font-variant-numeric: tabular-nums !important; }
+      #printArea .print-acta > div:last-child { display: flex !important; justify-content: space-around !important; margin-top: 42px !important; page-break-inside: avoid !important; page-break-before: avoid !important; }
+      #printArea .print-acta > div:first-child { border-bottom: 2px solid #000 !important; padding-bottom: 8px !important; margin-bottom: 10px !important; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- FONDOS -->
+  <div class="bg-layer"></div>
+  <div class="grid-bg"></div>
+  <canvas id="dataRainCanvas"></canvas>
+  <div class="scan-line"></div>
+  <div class="vignette"></div>
+
+  <!-- ============ LOGIN PREMIUM ============ -->
+  <div class="login-screen min-h-screen flex flex-col items-center justify-center px-5 py-8 relative z-10" id="loginScreen">
+    <div class="corner-tag no-print">
+      <span class="dot"></span>
+      <span id="modoTag">SISTEMA LOCAL</span>
+    </div>
+
+    <div class="w-full max-w-[400px] flex flex-col items-center">
+      <div class="anim-logo logo-wrapper" id="logoBox">
+        <div class="logo-ring"></div>
+        <div class="logo-ring"></div>
+        <div class="logo-box">
+          <img src="logo-ilv.svg" alt="ILV" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 96 96%22><text x=%2212%22 y=%2260%22 font-size=%2242%22 font-weight=%22900%22 fill=%22%23FFC174%22 font-family=%22Arial%22>ILV</text></svg>'">
+        </div>
+      </div>
+
+      <div class="anim-tag mt-6"><span class="tagline">Sistema de Inventario Físico</span></div>
+
+      <div class="anim-title mt-2">
+        <h1 style="font-family:'Sora',sans-serif;font-size:40px;font-weight:900;letter-spacing:-1.2px;background:linear-gradient(180deg,#FFFFFF 0%,#A8A29E 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">COREX INV</h1>
+      </div>
+      <div class="anim-sub mt-1"><p style="font-size:13px;color:#8a8a92;font-weight:500;">Control de planta · v2.1 · Alto rendimiento</p></div>
+
+      <div class="anim-badge mt-5">
+        <div class="status-badge">
+          <span class="pulse-dot"></span>
+          <span id="fechaBadge" style="font-family:'Red Hat Mono',monospace;font-size:11px;font-weight:600;color:#C7C6CA;">—</span>
+        </div>
+      </div>
+
+      <div class="anim-card premium-card w-full mt-7 p-6">
+        <div class="mb-5">
+          <label class="field-label"><span class="material-symbols-outlined">groups</span>Equipo de Conteo</label>
+          <div class="field-wrap">
+            <span class="material-symbols-outlined icon-left">group</span>
+            <select id="selectEquipo"></select>
+            <span class="material-symbols-outlined icon-right">expand_more</span>
+          </div>
+        </div>
+
+        <div class="mb-5">
+          <label class="field-label"><span class="material-symbols-outlined">badge</span>Nombre del Contador</label>
+          <div class="field-wrap">
+            <span class="material-symbols-outlined icon-left">person</span>
+            <input type="text" id="inputNombre" placeholder="Ej. Juan Pérez (o 'admin')" autocomplete="off">
+          </div>
+        </div>
+
+        <div id="campoClaveAdmin" class="mb-5" style="display:none;">
+          <label class="field-label"><span class="material-symbols-outlined">lock</span>Clave de Administrador</label>
+          <div class="field-wrap">
+            <span class="material-symbols-outlined icon-left">key</span>
+            <input type="password" id="inputClaveAdmin" placeholder="admin123">
+          </div>
+        </div>
+
+        <button type="button" class="btn-ingresar" id="btnIngresar">
+          <span>Ingresar al turno</span>
+          <span class="btn-arrow-circle"><span class="material-symbols-outlined" style="font-size:18px;">arrow_forward</span></span>
+        </button>
+
+        <button type="button" class="admin-toggle" id="adminToggle" aria-expanded="false">
+          <span class="material-symbols-outlined arrow">chevron_right</span>
+          <span>Acciones de administrador</span>
+        </button>
+
+        <div class="admin-panel" id="adminPanel">
+          <div class="flex flex-col gap-2.5">
+            <button type="button" class="btn-secondary" id="btnCargarMaestroLogin">
+              <span class="icon-bubble"><span class="material-symbols-outlined" style="font-size:18px;">upload_file</span></span>
+              <span id="lblMaestro">Cargar Maestro (JSON / Excel)</span>
+              <input type="file" id="fileMaestro" accept=".json,.xlsx,.xls" hidden>
+            </button>
+            <button type="button" class="btn-secondary danger" id="btnLimpiarLocal">
+              <span class="icon-bubble"><span class="material-symbols-outlined" style="font-size:18px;">delete</span></span>
+              <span>Limpiar Base Local</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="anim-foot mt-6 text-center">
+        <p style="font-family:'Red Hat Mono',monospace;font-size:10px;color:#3d3e45;letter-spacing:1.5px;text-transform:uppercase;">COREX INV · IndexedDB v2.1 · Offline Ready</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- CABECERA -->
+  <header id="appHeader" hidden class="app-header no-print">
+    <div class="header-left">
+      <img src="logo-ilv.svg" alt="ILV" class="header-logo" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 96 96%22><text x=%2212%22 y=%2260%22 font-size=%2242%22 font-weight=%22900%22 fill=%22%23FFC174%22 font-family=%22Arial%22>ILV</text></svg>'">
+      <div class="header-text">
+        <span class="header-title">COREX INV</span>
+        <span class="header-sub" id="headerSub">—</span>
+      </div>
+    </div>
+    <button id="btnSalir" class="inline-flex items-center justify-center gap-1 min-h-9 px-3 rounded-lg bg-[#292A2D] border border-[#46464A] text-[#C7C6CA] font-label text-[12px] font-semibold">
+      <span class="material-symbols-outlined" style="font-size:18px;">logout</span>
+      <span>Salir</span>
+    </button>
+  </header>
+
+  <!-- CONTEO -->
+  <main id="pantallaConteo" hidden class="relative z-10 flex flex-col min-h-screen">
+    <div class="main-scroll">
+      <section class="card-module">
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-[#FFC174]" style="font-size:22px;">qr_code_scanner</span>
+            <h2 class="font-headline font-bold text-[17px] text-[#E3E2E6]">Escáner QR</h2>
+          </div>
+          <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#292A2D] text-[#4EDEA3] font-label text-[10px] font-semibold">
+            <span class="material-symbols-outlined" style="font-size:14px;">cloud_done</span>
+            <span id="syncText">Local</span>
+          </span>
+        </div>
+        <button id="btnEscanear" type="button" class="w-full min-h-[52px] rounded-xl bg-[#F59E0B] text-[#2A1700] font-bold text-[15px] inline-flex items-center justify-center gap-2">
+          <span class="material-symbols-outlined" style="font-size:22px;">center_focus_strong</span>
+          <span id="btnEscanearText">Escanear QR</span>
+        </button>
+        <div id="reader" style="display:none; border-radius:12px; overflow:hidden; margin-top:10px;"></div>
+      </section>
+
+      <article id="tarjetaLeida" hidden class="card-module" style="border-color:rgba(78,222,163,0.5);">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <span class="tarjeta-serial-badge" id="leidoTarjetaBadge">🎫 TARJETA: —</span>
+          <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#00A572] text-[#002114] font-label text-[10px] font-bold">
+            <span class="material-symbols-outlined" style="font-size:14px;">verified</span> QR Leído
+          </span>
+        </div>
+        <h3 id="leidoCodigo" class="font-mono font-bold text-[22px] text-[#E3E2E6] mt-2">—</h3>
+        <p id="leidoDesc" class="text-[13px] text-[#C7C6CA] mt-1">—</p>
+        <div class="flex items-center justify-between mt-3 pt-3 border-t border-[#46464A]">
+          <span id="leidoPeso" class="font-mono text-[13px] font-semibold text-[#4EDEA3]">—</span>
+          <span id="leidoTara" class="font-mono text-[12px] text-[#919094]">—</span>
+        </div>
+      </article>
+
+      <section id="formConteo" hidden class="card-module flex flex-col gap-4">
+        <div>
+          <label class="field-label">Unidad / Presentación</label>
+          <div class="field-wrap" style="border-radius:12px;">
+            <span class="material-symbols-outlined icon-left" style="font-size:20px;">inventory_2</span>
+            <select id="selectUnidad" style="min-height:48px;padding-left:44px;"></select>
+          </div>
+        </div>
+
+        <div>
+          <label class="field-label">Cantidad Contada (Unidades)</label>
+          <div class="grid grid-cols-[48px_1fr_48px] gap-2 items-center">
+            <button id="btnMenos" type="button" class="h-12 rounded-lg bg-[#292A2D] border border-[#46464A] text-[#E3E2E6] flex items-center justify-center"><span class="material-symbols-outlined">remove</span></button>
+            <input id="inputCantidad" type="number" inputmode="decimal" step="any" placeholder="0" class="w-full h-12 rounded-lg bg-[#0D0E11] border border-[#46464A] text-center font-mono text-[22px] font-bold text-[#E3E2E6]">
+            <button id="btnMas" type="button" class="h-12 rounded-lg bg-[#292A2D] border border-[#46464A] text-[#E3E2E6] flex items-center justify-center"><span class="material-symbols-outlined">add</span></button>
+          </div>
+          <div class="grid grid-cols-3 gap-2 mt-2">
+            <button type="button" data-add="1" class="quick-add-btn h-9 rounded-lg bg-[#1B1B1F] border border-[#46464A] font-mono text-[12px] text-[#C7C6CA]">+1</button>
+            <button type="button" data-add="5" class="quick-add-btn h-9 rounded-lg bg-[#1B1B1F] border border-[#46464A] font-mono text-[12px] text-[#C7C6CA]">+5</button>
+            <button type="button" data-add="10" class="quick-add-btn h-9 rounded-lg bg-[#1B1B1F] border border-[#46464A] font-mono text-[12px] text-[#C7C6CA]">+10</button>
+          </div>
+        </div>
+
+        <div class="rounded-xl bg-[#0D0E11] border border-[#00A572] p-4">
+          <div class="flex items-center justify-between mb-1">
+            <span class="font-label text-[10px] font-bold uppercase tracking-wider text-[#C7C6CA]">Peso Calculado</span>
+            <label class="inline-flex items-center gap-2 cursor-pointer">
+              <input id="chkDescontarTara" type="checkbox" checked class="rounded bg-[#292A2D] border-[#46464A]">
+              <span class="text-[11px] font-semibold text-[#4EDEA3]">Descontar tara</span>
+            </label>
+          </div>
+          <div class="text-center">
+            <span id="calculoTotalKg" class="font-headline font-extrabold text-[30px] text-[#4EDEA3] tabular-nums">0 Kg</span>
+            <span id="calculoFormula" class="block font-mono text-[11px] text-[#919094]">Cantidad × Kg por unidad</span>
+          </div>
+        </div>
+
+        <div>
+          <label class="field-label">Ubicación en Planta</label>
+          <div id="ubicacionBotones" class="grid grid-cols-2 gap-2"></div>
+          <input id="inputUbicacionOtro" type="text" hidden placeholder="Especificar otra ubicación..." class="w-full mt-2 h-11 rounded-lg bg-[#0D0E11] border border-[#46464A] px-3 text-[14px] text-[#E3E2E6]">
+        </div>
+
+        <!-- SELECTOR / INDICADOR DE TIPO DE CONTEO CON NEÓN -->
+        <div>
+          <label class="field-label">Tipo de Conteo <span id="tipoConteoModoLabel" class="text-[#919094] normal-case tracking-normal font-normal text-[10px]">(toque 1er o 2do para alternar presentaciones)</span></label>
+          <div id="tipoConteoIndicador" class="grid grid-cols-3 gap-1.5 p-1.5 rounded-lg bg-[#0D0E11] border border-[#46464A]">
+            <button type="button" id="btnTipoC1" data-tipo="PRIMER CONTEO" class="tipo-badge">1er Conteo</button>
+            <button type="button" id="btnTipoC2" data-tipo="SEGUNDO CONTEO" class="tipo-badge">2do Conteo</button>
+            <button type="button" id="btnTipoC3" data-tipo="TERCER CONTEO / RECONTEO" class="tipo-badge" disabled>Reconteo</button>
+          </div>
+          <p id="tipoConteoDetalle" class="mt-2 text-[11px] text-center text-[#919094]">Escanea o ingresa una tarjeta para detectar</p>
+        </div>
+
+        <button id="btnGuardar" type="button" disabled class="w-full min-h-[52px] rounded-xl bg-[#00A572] text-[#002114] font-bold text-[15px] inline-flex items-center justify-center gap-2 disabled:opacity-40">
+          <span class="material-symbols-outlined">check_circle</span><span>Guardar conteo</span>
+        </button>
+      </section>
+    </div>
+  </main>
+
+  <!-- AVANCE -->
+  <main id="pantallaAvance" hidden class="relative z-10 flex flex-col min-h-screen">
+    <div class="main-scroll">
+      <section class="card-module">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="font-headline font-bold text-[18px] text-[#E3E2E6]">Avance</h2>
+            <p id="avanceFecha" class="text-[12px] text-[#919094]">—</p>
+          </div>
+          <span id="avancePct" class="font-headline font-extrabold text-[30px] text-[#FFC174] tabular-nums">0%</span>
+        </div>
+        <div class="w-full h-2.5 rounded-full bg-[#292A2D] overflow-hidden">
+          <div id="progresoFill" class="h-full rounded-full bg-[#00A572] w-0 transition-all duration-500"></div>
+        </div>
+        <p id="avanceResumen" class="mt-2 text-[12px] text-[#C7C6CA]">0 de 0 SKUs verificados</p>
+      </section>
+
+      <section class="card-module" style="border-color:rgba(78,222,163,0.4);">
+        <div class="flex items-center justify-between">
+          <div>
+            <span class="font-label text-[10px] font-bold uppercase tracking-wider text-[#4EDEA3]">Total Kilos Validados</span>
+            <div id="kpiTotalKg" class="font-headline font-extrabold text-[26px] text-[#E3E2E6] tabular-nums mt-1">0 Kg</div>
+          </div>
+          <span class="material-symbols-outlined text-[#4EDEA3]" style="font-size:36px;">scale</span>
+        </div>
+      </section>
+
+      <section class="grid grid-cols-2 gap-3 mb-3">
+        <div class="card-module mb-0"><span class="font-label text-[10px] uppercase text-[#919094]">Conciliados</span><div id="kpiContados" class="font-headline font-extrabold text-[22px] text-[#4EDEA3] tabular-nums">0</div></div>
+        <div class="card-module mb-0"><span class="font-label text-[10px] uppercase text-[#919094]">Pend. / Reconteo</span><div id="kpiFaltan" class="font-headline font-extrabold text-[22px] text-[#FFC174] tabular-nums">0</div></div>
+        <div class="card-module mb-0"><span class="font-label text-[10px] uppercase text-[#919094]">Equipo A</span><div id="kpiEquipoA" class="font-headline font-extrabold text-[22px] text-[#FFC174] tabular-nums">0</div></div>
+        <div class="card-module mb-0"><span class="font-label text-[10px] uppercase text-[#919094]">Equipo B</span><div id="kpiEquipoB" class="font-headline font-extrabold text-[22px] text-[#8FD5FF] tabular-nums">0</div></div>
+      </section>
+
+      <div class="relative mb-3">
+        <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#919094]" style="font-size:20px;">search</span>
+        <input id="buscarSku" type="search" placeholder="Buscar SKU o material..." class="w-full h-11 rounded-lg bg-[#1B1B1F] border border-[#46464A] pl-10 pr-3 text-[14px] text-[#E3E2E6]">
+      </div>
+
+      <div id="filtroChips" class="grid grid-cols-3 gap-1.5 p-1.5 rounded-lg bg-[#1B1B1F] border border-[#46464A] mb-4">
+        <button type="button" data-filter="all" class="filter-chip h-9 rounded-md bg-[#F59E0B] text-[#2A1700] font-semibold text-[12px]">Todos</button>
+        <button type="button" data-filter="pendiente" class="filter-chip h-9 rounded-md bg-transparent text-[#C7C6CA] font-semibold text-[12px]">Pendientes</button>
+        <button type="button" data-filter="contado" class="filter-chip h-9 rounded-md bg-transparent text-[#C7C6CA] font-semibold text-[12px]">Conciliados</button>
+      </div>
+
+      <div id="listaSkus" class="flex flex-col gap-2"></div>
+    </div>
+  </main>
+
+  <!-- SUPERVISOR -->
+  <main id="pantallaSupervisor" hidden class="relative z-10 flex flex-col min-h-screen">
+    <div class="main-scroll">
+      <div id="supervisorMainTabs" class="grid grid-cols-4 gap-1 p-1 rounded-lg bg-[#1B1B1F] border border-[#46464A] mb-4">
+        <button type="button" data-suptab="conciliacion" class="sup-main-tab h-9 rounded-md bg-[#F59E0B] text-[#2A1700] font-semibold text-[11px]">Concilia</button>
+        <button type="button" data-suptab="teorico" class="sup-main-tab h-9 rounded-md bg-transparent text-[#C7C6CA] font-semibold text-[11px]">Teórico</button>
+        <button type="button" data-suptab="seleccion" class="sup-main-tab h-9 rounded-md bg-transparent text-[#C7C6CA] font-semibold text-[11px]">Selección</button>
+        <button type="button" data-suptab="cierre" class="sup-main-tab h-9 rounded-md bg-transparent text-[#C7C6CA] font-semibold text-[11px]">Cierre</button>
+      </div>
+
+      <!-- CONCILIACIÓN -->
+      <div id="supTabConciliacion" class="flex flex-col gap-3">
+        <section class="card-module">
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <h2 class="font-headline font-bold text-[17px] text-[#E3E2E6]">Conciliación</h2>
+              <p class="text-[12px] text-[#919094]">1er vs. 2do Conteo · Regla de reconteo</p>
+            </div>
+            <span id="supPct" class="font-headline font-extrabold text-[26px] text-[#4EDEA3] tabular-nums">0%</span>
+          </div>
+          <div class="grid grid-cols-2 gap-3 pt-3 border-t border-[#46464A]">
+            <div><span class="font-label text-[10px] uppercase text-[#919094]">Neto Validado</span><div id="supNetoTotal" class="font-mono font-bold text-[15px] text-[#4EDEA3]">0 Kg</div></div>
+            <div class="text-right"><span class="font-label text-[10px] uppercase text-[#919094]">Alertas / Reconteo</span><div id="kpiAlertas" class="font-mono font-bold text-[15px] text-[#FFB4AB]">0</div></div>
+          </div>
+        </section>
+
+        <div id="supervisorTabs" class="grid grid-cols-4 gap-1 p-1 rounded-lg bg-[#1B1B1F] border border-[#46464A]">
+          <button type="button" data-filter="requiere_reconteo" class="sup-tab h-9 rounded-md bg-[#F59E0B] text-[#2A1700] font-semibold text-[10px]">Reconteo</button>
+          <button type="button" data-filter="alerta" class="sup-tab h-9 rounded-md bg-transparent text-[#C7C6CA] font-semibold text-[10px]">Alerta</button>
+          <button type="button" data-filter="all" class="sup-tab h-9 rounded-md bg-transparent text-[#C7C6CA] font-semibold text-[10px]">Todos</button>
+          <button type="button" data-filter="conciliado" class="sup-tab h-9 rounded-md bg-transparent text-[#C7C6CA] font-semibold text-[10px]">Cerrados</button>
+        </div>
+
+        <section id="listaConciliacion" class="flex flex-col gap-3"></section>
+      </div>
+
+      <!-- TEÓRICO -->
+      <div id="supTabTeorico" hidden class="flex flex-col gap-3">
+        <section class="card-module">
+          <h2 class="font-headline font-bold text-[16px] text-[#E3E2E6] mb-2">Cargar Teórico</h2>
+          <p class="text-[12px] text-[#919094] mb-3">Acepta <code class="text-[#FFC174]">datos_semana_*.json</code>, JSON simple o Excel/CSV.</p>
+          <input type="file" id="fileTeorico" accept=".json,.xlsx,.xls,.csv" class="w-full text-[13px] text-[#E3E2E6] mb-3">
+          <button id="btnSubirTeorico" type="button" class="w-full h-11 rounded-lg bg-[#F59E0B] text-[#2A1700] font-bold text-[13px] inline-flex items-center justify-center gap-2">
+            <span class="material-symbols-outlined" style="font-size:18px;">upload_file</span><span>Cargar Teórico</span>
+          </button>
+        </section>
+        <h3 class="font-headline font-bold text-[15px] text-[#E3E2E6]">Comparativa Teórico vs Físico</h3>
+        <div id="tablaComparativaWrap" class="card-module overflow-x-auto text-[12px]"></div>
+      </div>
+
+      <!-- SELECCIÓN -->
+      <div id="supTabSeleccion" hidden class="flex flex-col gap-3">
+        <section class="card-module">
+          <h2 class="font-headline font-bold text-[16px] text-[#E3E2E6] mb-2">Selección de artículos a inventariar</h2>
+          <p class="text-[12px] text-[#919094] mb-3">Marca los SKUs que participarán en el conteo. Los que tengan stock 0 se desmarcan automáticamente al cargar el teórico.</p>
+          <div class="flex gap-2 mb-3">
+            <button id="btnSelAll" type="button" class="flex-1 h-9 rounded-lg bg-[#292A2D] border border-[#46464A] text-[#C7C6CA] text-[12px] font-semibold">Seleccionar todos</button>
+            <button id="btnSelNone" type="button" class="flex-1 h-9 rounded-lg bg-[#292A2D] border border-[#46464A] text-[#C7C6CA] text-[12px] font-semibold">Ninguno</button>
+          </div>
+          <div class="relative mb-3">
+            <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#919094]" style="font-size:18px;">search</span>
+            <input id="buscarSel" type="search" placeholder="Buscar SKU..." class="w-full h-10 rounded-lg bg-[#0D0E11] border border-[#46464A] pl-9 pr-3 text-[13px] text-[#E3E2E6]">
+          </div>
+          <div id="listaSeleccion" class="flex flex-col gap-1.5 max-h-[50vh] overflow-y-auto"></div>
+        </section>
+      </div>
+
+      <!-- CIERRE -->
+      <div id="supTabCierre" hidden class="flex flex-col gap-3">
+        <section class="card-module flex flex-col gap-2.5">
+          <h2 class="font-headline font-bold text-[16px] text-[#E3E2E6]">Reportes y Cierre</h2>
+          <button id="btnExportarExcel" type="button" class="w-full h-11 rounded-lg bg-[#00A572] text-[#002114] font-bold text-[13px] inline-flex items-center justify-center gap-2">
+            <span class="material-symbols-outlined" style="font-size:18px;">download</span><span>Descargar Excel</span>
+          </button>
+          <button id="btnImprimirActa" type="button" class="w-full h-11 rounded-lg bg-[#F59E0B] text-[#2A1700] font-bold text-[13px] inline-flex items-center justify-center gap-2">
+            <span class="material-symbols-outlined" style="font-size:18px;">print</span><span>Imprimir Acta de Cierre</span>
+          </button>
+          <button id="btnIrTarjetas" type="button" class="w-full h-11 rounded-lg bg-[#8FD5FF] text-[#00344A] font-bold text-[13px] inline-flex items-center justify-center gap-2">
+            <span class="material-symbols-outlined" style="font-size:18px;">qr_code_2</span><span>Imprimir Tarjetas QR (FolioPrint)</span>
+          </button>
+        </section>
+
+        <section class="card-module">
+          <h3 class="font-headline font-bold text-[14px] text-[#E3E2E6] mb-2">Vista Previa del Acta</h3>
+          <div id="actaPreview" class="bg-white text-black p-4 rounded text-[11px] overflow-x-auto"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- PANTALLA TARJETAS (FOLIOPRINT INTEGRADO) -->
+  <main id="pantallaTarjetas" hidden class="relative z-10 flex flex-col min-h-screen">
+    <div class="main-scroll" style="max-width: 100%;">
+      <div class="no-print card-module">
+        <h2 class="font-headline font-bold text-[18px] text-[#E3E2E6] mb-2">Generador de Tarjetas QR (FolioPrint)</h2>
+        <p class="text-[12px] text-[#919094] mb-3">Se imprimen 3 tarjetas por hoja Carta en blanco y negro, con QR que contiene FOLIO + CÓDIGO + DESCRIPCIÓN.</p>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
+          <div>
+            <label class="field-label">Prefijo de folio</label>
+            <div class="field-wrap"><input id="prefijoFolio" type="text" value="INV-" class="font-mono"></div>
+          </div>
+          <div>
+            <label class="field-label">Folio inicial</label>
+            <div class="field-wrap"><input id="folioInicial" type="number" value="1" min="1" class="font-mono"></div>
+          </div>
+          <div>
+            <label class="field-label">Fecha</label>
+            <div class="field-wrap"><input id="fechaTarjeta" type="date" class="font-mono"></div>
+          </div>
+        </div>
+        <div class="flex gap-2 mb-3">
+          <button id="btnGenTarjetas" type="button" class="flex-1 h-11 rounded-lg bg-[#F59E0B] text-[#2A1700] font-bold text-[13px]">Generar tarjetas</button>
+          <button id="btnPrintTarjetas" type="button" class="flex-1 h-11 rounded-lg bg-[#00A572] text-[#002114] font-bold text-[13px]">Imprimir tarjetas</button>
+        </div>
+        <button id="btnVolverSup" type="button" class="h-9 px-4 rounded-lg bg-[#292A2D] border border-[#46464A] text-[#C7C6CA] text-[12px]">← Volver al panel</button>
+      </div>
+      <div id="contenedorTarjetas" class="flex flex-col items-center gap-6" style="overflow-x: auto; padding: 16px;"></div>
+    </div>
+  </main>
+
+  <!-- NAV INFERIOR -->
+  <nav id="navInferior" hidden class="nav-bottom no-print">
+    <div id="navOperador" class="nav-bottom-inner" style="grid-template-columns: 1fr 1fr;">
+      <button type="button" data-pantalla="pantallaConteo" class="nav-btn activo"><span class="material-symbols-outlined">qr_code_scanner</span><span>Conteo</span></button>
+      <button type="button" data-pantalla="pantallaAvance" class="nav-btn"><span class="material-symbols-outlined">analytics</span><span>Avance</span></button>
+    </div>
+    <div id="navSupervisor" hidden class="nav-bottom-inner" style="grid-template-columns: repeat(4,1fr);">
+      <button type="button" data-suptab="conciliacion" class="nav-sup-btn nav-btn activo"><span class="material-symbols-outlined">rule</span><span>Concilia</span></button>
+      <button type="button" data-suptab="teorico" class="nav-sup-btn nav-btn"><span class="material-symbols-outlined">table_chart</span><span>Teórico</span></button>
+      <button type="button" data-suptab="seleccion" class="nav-sup-btn nav-btn"><span class="material-symbols-outlined">checklist</span><span>Selec.</span></button>
+      <button type="button" data-suptab="cierre" class="nav-sup-btn nav-btn"><span class="material-symbols-outlined">task_alt</span><span>Cierre</span></button>
+    </div>
+  </nav>
+
+  <div id="toast" role="status" hidden class="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-full bg-[#00A572] text-[#002114] font-semibold text-[13px] shadow-lg flex items-center gap-2 whitespace-nowrap"></div>
+
+  <!-- MODAL ESCANEO MANUAL / PRESENTACIÓN -->
+  <div id="modalManual" hidden class="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+    <div id="modalManualContent" class="bg-[#1B1B1F] border border-[#46464A] rounded-2xl p-5 max-w-sm w-full flex flex-col gap-3 max-h-[90vh] overflow-y-auto"></div>
+  </div>
+
+  <div id="printArea"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+
+  <script>
+    // ============================================================
+    // CONFIGURACIÓN SUPABASE
+    // ============================================================
+    const SUPABASE_URL = 'https://gcglziaffhzbhptizxlk.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_V8b2NfaYkuUtSS7F9C8oyw_5V4SwDta';
+    const MODO_NUBE = SUPABASE_URL.startsWith('http') && !SUPABASE_URL.includes('TU_URL');
+    let supa = null;
+    if (MODO_NUBE) { const { createClient } = supabase; supa = createClient(SUPABASE_URL, SUPABASE_KEY); }
+
+    let maestro = [], conteos = [], teorico = [];
+    let equiposConfig = [
+      { id: 'A', nombre: 'Equipo A' },
+      { id: 'B', nombre: 'Equipo B' },
+      { id: 'C', nombre: 'Equipo C' },
+      { id: 'D', nombre: 'Equipo D' }
+    ];
+    let ubicacionesConfig = ['GALPÓN 03', 'GALPÓN 04', 'GALPÓN 05'];
+    let articulosActivos = new Set();
+    let seleccionInicializada = false;
+    let usuario = null, tarjetaLeida = null;
+    let filtroAvance = 'all', filtroSup = 'requiere_reconteo';
+    let html5QrCode = null, scannerActivo = false;
+    let dbLocal = null;
+    let tipoConteoActual = 'PRIMER CONTEO';
+    const TOLERANCIA = 0.01; // Kg
+
+    // Fecha y modo
+    (function() {
+      const meses = ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'];
+      const d = new Date();
+      const fechaStr = `${String(d.getDate()).padStart(2,'0')} ${meses[d.getMonth()]} ${d.getFullYear()}`;
+      document.getElementById('fechaBadge').textContent = `${fechaStr} · ${MODO_NUBE ? 'NUBE' : 'LOCAL'}`;
+      document.getElementById('avanceFecha').textContent = fechaStr;
+      document.getElementById('modoTag').textContent = MODO_NUBE ? 'SISTEMA NUBE' : 'SISTEMA LOCAL';
+      document.getElementById('syncText').textContent = MODO_NUBE ? 'Supabase' : 'Local';
+      document.getElementById('fechaTarjeta').value = d.toISOString().slice(0,10);
+    })();
+
+    // DATA RAIN
+    const canvas = document.getElementById('dataRainCanvas');
+    const ctx = canvas.getContext('2d');
+    let width, height, codeCols = [], binCols = [];
+    const CODE_COL_W = 78, BIN_COL_W = 18, BLOCK_W = CODE_COL_W + BIN_COL_W * 3, ROW_H = 22;
+    const codesRain = ['AC-0001','AO-0001','FR-0002','CL-0003','SC-0001','SL-0001','AE-0001','ZL-0001','CS-0001','PG-0001','AC-0002','FR-0001','FR-0003','FR-0004','FR-0005','SS-0001','CA-0001','CL-0002','AO-0002'];
+    function initCanvas() {
+      width = canvas.width = window.innerWidth;
+      height = canvas.height = window.innerHeight;
+      codeCols = []; binCols = [];
+      const numBlocks = Math.floor(width / BLOCK_W) + 1;
+      for (let b = 0; b < numBlocks; b++) {
+        const baseX = b * BLOCK_W;
+        codeCols.push({ x: baseX + 8, y: Math.random() * height, code: codesRain[b % codesRain.length], speed: 0.85 + Math.random() * 0.6 });
+        for (let k = 0; k < 3; k++) {
+          binCols.push({ x: baseX + CODE_COL_W + k * BIN_COL_W, y: Math.random() * height, speed: 0.8 + Math.random() * 0.7, bit: Math.random() < 0.5 ? '0' : '1' });
+        }
+      }
+    }
+    function drawRain() {
+      ctx.fillStyle = 'rgba(6, 7, 8, 0.30)';
+      ctx.fillRect(0, 0, width, height);
+      codeCols.forEach(col => {
+        ctx.shadowColor = 'rgba(255, 193, 116, 0.8)'; ctx.shadowBlur = 10;
+        ctx.font = '700 13px "Red Hat Mono", monospace';
+        ctx.fillStyle = 'rgba(255, 200, 130, 0.95)';
+        ctx.fillText(col.code, col.x, col.y);
+        for (let t = 1; t <= 4; t++) {
+          const ty = col.y - t * ROW_H; if (ty < 0) break;
+          ctx.fillStyle = `rgba(255, 193, 116, ${Math.max(0.08, 0.55 - t * 0.12)})`;
+          ctx.font = '600 11px "Red Hat Mono", monospace';
+          ctx.fillText(Math.random() < 0.5 ? '0' : '1', col.x, ty);
+        }
+        ctx.shadowBlur = 0;
+        col.y += col.speed; if (col.y > height + 70) col.y = -70;
+      });
+      binCols.forEach(col => {
+        ctx.shadowColor = 'rgba(78, 222, 163, 0.85)'; ctx.shadowBlur = 8;
+        ctx.font = '800 18px "Red Hat Mono", monospace';
+        ctx.fillStyle = 'rgba(110, 240, 180, 0.98)';
+        ctx.fillText(col.bit, col.x, col.y);
+        for (let t = 1; t <= 5; t++) {
+          const ty = col.y - t * ROW_H; if (ty < 0) break;
+          ctx.font = '700 16px "Red Hat Mono", monospace';
+          ctx.fillStyle = `rgba(78, 222, 163, ${Math.max(0.06, 0.6 - t * 0.11)})`;
+          ctx.fillText(Math.random() < 0.5 ? '0' : '1', col.x, ty);
+        }
+        ctx.shadowBlur = 0;
+        col.y += col.speed;
+        if (col.y > height + 70) { col.y = -70; col.bit = Math.random() < 0.5 ? '0' : '1'; }
+      });
+    }
+    initCanvas();
+    window.addEventListener('resize', initCanvas);
+    setInterval(drawRain, 60);
+
+    // INDEXEDDB
+    function initIndexedDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open('CorexInvDB', 1);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains('maestro')) db.createObjectStore('maestro', { keyPath: 'codigo' });
+          if (!db.objectStoreNames.contains('conteos')) db.createObjectStore('conteos', { keyPath: 'id', autoIncrement: true });
+          if (!db.objectStoreNames.contains('teorico')) db.createObjectStore('teorico', { keyPath: 'codigo' });
+          if (!db.objectStoreNames.contains('configuracion')) db.createObjectStore('configuracion', { keyPath: 'clave' });
+        };
+        req.onsuccess = (e) => { dbLocal = e.target.result; resolve(); };
+        req.onerror = (e) => reject(e.target.error);
+      });
+    }
+    function dbGetAll(store) { return new Promise((resolve) => { if (!dbLocal) return resolve([]); const tx = dbLocal.transaction(store, 'readonly'); const req = tx.objectStore(store).getAll(); req.onsuccess = () => resolve(req.result || []); req.onerror = () => resolve([]); }); }
+    function dbPut(store, obj) { return new Promise((resolve, reject) => { if (!dbLocal) return resolve(); const tx = dbLocal.transaction(store, 'readwrite'); tx.objectStore(store).put(obj); tx.oncomplete = () => resolve(); tx.onerror = (e) => reject(e.target.error); }); }
+    function dbClear(store) { return new Promise((resolve) => { if (!dbLocal) return resolve(); const tx = dbLocal.transaction(store, 'readwrite'); tx.objectStore(store).clear(); tx.oncomplete = () => resolve(); }); }
+
+    let toastTimer = null;
+    function mostrarToast(msg, esError = false) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.className = esError
+        ? 'fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-full bg-[#93000A] text-[#FFDAD6] font-semibold text-[13px] shadow-lg flex items-center gap-2 whitespace-nowrap'
+        : 'fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-full bg-[#00A572] text-[#002114] font-semibold text-[13px] shadow-lg flex items-center gap-2 whitespace-nowrap';
+      t.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { t.hidden = true; }, 2800);
+    }
+    function feedbackSensorial(freq = 880) {
+      try {
+        if (navigator.vibrate) navigator.vibrate(60);
+        const actx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = actx.createOscillator(); const gain = actx.createGain();
+        osc.frequency.value = freq; gain.gain.value = 0.07;
+        osc.connect(gain); gain.connect(actx.destination);
+        osc.start(); osc.stop(actx.currentTime + 0.08);
+      } catch (e) {}
+    }
+
+    async function cargarTodo() {
+      if (MODO_NUBE) {
+        const [mRes, cRes, tRes, cfgRes] = await Promise.all([
+          supa.from('maestro_inventario').select('*'),
+          supa.from('conteos').select('*').order('hora_registro', { ascending: false }),
+          supa.from('teorico_inventario').select('*'),
+          supa.from('configuracion').select('*')
+        ]);
+        maestro = (mRes.data || []).map(m => ({
+          ...m,
+          presentaciones: typeof m.presentaciones === 'string' ? JSON.parse(m.presentaciones) : (m.presentaciones || [])
+        }));
+        conteos = cRes.data || [];
+        teorico = tRes.data || [];
+        (cfgRes.data || []).forEach(c => {
+          if (c.clave === 'equipos') { try { equiposConfig = JSON.parse(c.valor); } catch(e){} }
+          if (c.clave === 'ubicaciones') { try { ubicacionesConfig = JSON.parse(c.valor); } catch(e){} }
+        });
+      } else {
+        await initIndexedDB();
+        maestro = await dbGetAll('maestro');
+        conteos = await dbGetAll('conteos');
+        teorico = await dbGetAll('teorico');
+        const cfgs = await dbGetAll('configuracion');
+        cfgs.forEach(c => {
+          if (c.clave === 'equipos') { try { equiposConfig = JSON.parse(c.valor); } catch(e){} }
+          if (c.clave === 'ubicaciones') { try { ubicacionesConfig = JSON.parse(c.valor); } catch(e){} }
+        });
+      }
+
+      if (maestro.length > 0) {
+        document.getElementById('lblMaestro').textContent = `Cargar Maestro (${maestro.length} SKUs)`;
+      }
+
+      if (!seleccionInicializada) {
+        if (teorico.length > 0) {
+          articulosActivos = new Set();
+          teorico.forEach(t => { if (parseFloat(t.stock_teorico_kg) > 0) articulosActivos.add(String(t.codigo).toUpperCase()); });
+          seleccionInicializada = true;
+        } else if (maestro.length > 0) {
+          maestro.forEach(m => articulosActivos.add(m.codigo));
+          seleccionInicializada = true;
+        }
+      }
+
+      renderizarAvance();
+      renderConciliacion();
+      renderComparativa();
+      renderListaSeleccion();
+      renderActaPreview();
+    }
+
+    // ============================================================
+    // REGLA DE NEGOCIO: VALOR FINAL Y RECONTEO POR SKU
+    // (Suma todas las presentaciones del mismo tipo_conteo en g1/g2/g3)
+    // ============================================================
+    function calcularValorFinal(codigo) {
+      const codUpper = String(codigo).toUpperCase();
+      const regs = conteos.filter(c => String(c.codigo_articulo).toUpperCase() === codUpper);
+      const regs1 = regs.filter(c => c.tipo_conteo === 'PRIMER CONTEO');
+      const regs2 = regs.filter(c => c.tipo_conteo === 'SEGUNDO CONTEO');
+      const regs3 = regs.filter(c => c.tipo_conteo === 'TERCER CONTEO / RECONTEO');
+
+      const g1 = regs1.reduce((s, c) => s + (parseFloat(c.total_kg) || 0), 0);
+      const g2 = regs2.reduce((s, c) => s + (parseFloat(c.total_kg) || 0), 0);
+      const g3 = regs3.reduce((s, c) => s + (parseFloat(c.total_kg) || 0), 0);
+
+      const has1 = regs1.length > 0;
+      const has2 = regs2.length > 0;
+      const has3 = regs3.length > 0;
+
+      // 1) 1er y 2do conteo coinciden dentro de tolerancia
+      if (has1 && has2 && Math.abs(g1 - g2) <= TOLERANCIA) {
+        return { valor: g1, estado: 'conciliado', fuente: '1er = 2do', g1, g2, g3, has1, has2, has3 };
+      }
+
+      // 2) 1er y 2do difieren y aún no hay 3er conteo (reconteo)
+      if (has1 && has2 && !has3) {
+        return { valor: null, estado: 'requiere_reconteo', fuente: 'Requiere reconteo', g1, g2, g3, has1, has2, has3 };
+      }
+
+      // 3) Existe 3er conteo / reconteo: comparar contra 1ero y 2do
+      if (has3 && has1 && has2) {
+        const coincide1 = Math.abs(g3 - g1) <= TOLERANCIA;
+        const coincide2 = Math.abs(g3 - g2) <= TOLERANCIA;
+        if (coincide1 && !coincide2) return { valor: g3, estado: 'conciliado', fuente: '3er = 1er', g1, g2, g3, has1, has2, has3 };
+        if (coincide2 && !coincide1) return { valor: g3, estado: 'conciliado', fuente: '3er = 2do', g1, g2, g3, has1, has2, has3 };
+        if (coincide1 && coincide2) return { valor: g3, estado: 'conciliado', fuente: '3er = 1er = 2do', g1, g2, g3, has1, has2, has3 };
+        return { valor: null, estado: 'alerta', fuente: '3 conteos difieren', g1, g2, g3, has1, has2, has3 };
+      }
+
+      // 4) Solo 1er conteo registrado
+      if (has1 && !has2) {
+        return { valor: g1, estado: 'pendiente_2do', fuente: 'Solo 1er conteo', g1, g2, g3, has1, has2, has3 };
+      }
+
+      // 5) Solo 2do conteo registrado
+      if (!has1 && has2) {
+        return { valor: g2, estado: 'pendiente_1er', fuente: 'Solo 2do conteo', g1, g2, g3, has1, has2, has3 };
+      }
+
+      return { valor: null, estado: 'sin_conteos', fuente: null, g1: 0, g2: 0, g3: 0, has1: false, has2: false, has3: false };
+    }
+
+    // ============================================================
+    // LOGIN Y NAVEGACIÓN
+    // ============================================================
+    function renderSelectEquipos() {
+      const sel = document.getElementById('selectEquipo');
+      sel.innerHTML = '';
+      equiposConfig.forEach(eq => {
+        const opt = document.createElement('option');
+        opt.value = eq.id;
+        opt.textContent = eq.nombre;
+        sel.appendChild(opt);
+      });
+    }
+    renderSelectEquipos();
+
+    document.getElementById('adminToggle').addEventListener('click', () => {
+      const panel = document.getElementById('adminPanel');
+      const btn = document.getElementById('adminToggle');
+      const isOpen = panel.classList.toggle('open');
+      btn.classList.toggle('expanded', isOpen);
+      btn.setAttribute('aria-expanded', String(isOpen));
+    });
+
+    const inputNombre = document.getElementById('inputNombre');
+    const campoClaveAdmin = document.getElementById('campoClaveAdmin');
+    const inputClaveAdmin = document.getElementById('inputClaveAdmin');
+    const btnIngresar = document.getElementById('btnIngresar');
+    const loginScreen = document.getElementById('loginScreen');
+
+    inputNombre.addEventListener('input', (e) => {
+      campoClaveAdmin.style.display = e.target.value.trim().toLowerCase() === 'admin' ? 'block' : 'none';
+    });
+
+    btnIngresar.addEventListener('click', async (e) => {
+      const rect = btnIngresar.getBoundingClientRect();
+      const ripple = document.createElement('span'); ripple.className = 'ripple';
+      const size = Math.max(rect.width, rect.height);
+      ripple.style.width = ripple.style.height = size + 'px';
+      ripple.style.left = (e.clientX - rect.left - size / 2) + 'px';
+      ripple.style.top = (e.clientY - rect.top - size / 2) + 'px';
+      btnIngresar.appendChild(ripple);
+      setTimeout(() => ripple.remove(), 650);
+
+      const nombre = inputNombre.value.trim();
+      if (!nombre) { mostrarToast('Escribe tu nombre para continuar', true); return; }
+
+      if (nombre.toLowerCase() === 'admin') {
+        if (inputClaveAdmin.value === 'admin123') {
+          usuario = { nombre: 'Supervisor Planta', grupo: 'ADMIN' };
+          document.getElementById('headerSub').textContent = 'SUPERVISOR · CONCILIACIÓN';
+          await cargarTodo();
+          entrarApp('pantallaSupervisor');
+        } else { mostrarToast('Clave de administrador incorrecta', true); }
+        return;
+      }
+
+      const equipoId = document.getElementById('selectEquipo').value;
+      const eq = equiposConfig.find(x => x.id === equipoId) || equiposConfig[0];
+      usuario = { nombre, grupo: eq.id, equipoNombre: eq.nombre };
+      document.getElementById('headerSub').textContent = eq.nombre.toUpperCase();
+      await cargarTodo();
+      renderizarBotonesUbicacion();
+      entrarApp('pantallaConteo');
+    });
+
+    function entrarApp(pantallaInicial) {
+      const logo = document.getElementById('logoBox');
+      if (logo) { logo.style.animation = 'none'; logo.offsetHeight; logo.style.animation = 'popIn 0.4s ease-out'; }
+      loginScreen.classList.add('exiting');
+      setTimeout(() => {
+        loginScreen.hidden = true;
+        document.getElementById('appHeader').hidden = false;
+        document.getElementById('navInferior').hidden = false;
+        mostrarPantalla(pantallaInicial);
+      }, 380);
+    }
+
+    document.getElementById('btnSalir').addEventListener('click', () => {
+      detenerScanner();
+      usuario = null;
+      loginScreen.hidden = false;
+      loginScreen.classList.remove('exiting');
+      document.getElementById('appHeader').hidden = true;
+      document.getElementById('navInferior').hidden = true;
+      ['pantallaConteo','pantallaAvance','pantallaSupervisor','pantallaTarjetas'].forEach(id => document.getElementById(id).hidden = true);
+      inputNombre.value = ''; campoClaveAdmin.style.display = 'none'; inputClaveAdmin.value = '';
+    });
+
+    function mostrarPantalla(id) {
+      ['pantallaConteo','pantallaAvance','pantallaSupervisor','pantallaTarjetas'].forEach(p => {
+        document.getElementById(p).hidden = (p !== id);
+      });
+      const esSupervisor = (id === 'pantallaSupervisor');
+      document.getElementById('navOperador').hidden = esSupervisor;
+      document.getElementById('navSupervisor').hidden = !esSupervisor;
+      document.getElementById('navInferior').hidden = (id === 'pantallaTarjetas');
+      if (id === 'pantallaAvance') renderizarAvance();
+      if (id === 'pantallaSupervisor') renderConciliacion();
+    }
+
+    document.querySelectorAll('.nav-btn[data-pantalla]').forEach(btn => {
+      btn.addEventListener('click', () => mostrarPantalla(btn.getAttribute('data-pantalla')));
+    });
+
+    // ============================================================
+    // CARGA DE MAESTRO Y LIMPIEZA LOCAL
+    // ============================================================
+    document.getElementById('btnCargarMaestroLogin').addEventListener('click', () => { document.getElementById('fileMaestro').click(); });
+
+    document.getElementById('fileMaestro').addEventListener('change', async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      document.getElementById('lblMaestro').textContent = 'Cargando...';
+      const reader = new FileReader();
+      const procesar = async (data) => {
+        let maestroFinal = [];
+        if (data.length > 0 && data[0].presentaciones) {
+          maestroFinal = data.map(item => ({
+            codigo: String(item.codigo || '').trim().toUpperCase(),
+            descripcion: String(item.descripcion || 'SIN DESCRIPCIÓN').trim(),
+            descripcion_chi: String(item.descripcion_chi || '').trim(),
+            estado: String(item.estado || 'SECO').trim().toUpperCase(),
+            presentaciones: (item.presentaciones || []).map(p => ({
+              nombre: String(p.nombre || 'UNIDAD').trim().toUpperCase(),
+              kg: parseFloat(p.kg || 0),
+              tara: parseFloat(p.tara || 0),
+              descripcion: p.descripcion ? String(p.descripcion).trim() : undefined
+            }))
+          }));
+        } else {
+          const agrupado = {};
+          data.forEach((item, idx) => {
+            const cod = String(item.CODIGO || item.codigo || `S/N-${idx+1}`).trim().toUpperCase();
+            const pres = String(item.PRESENTACION || item.presentacion || 'UNIDAD').trim().toUpperCase();
+            const kg = parseFloat(String(item['KG X PRESENTACION'] || item.kg_presentacion || item.KG || 0).replace(',', '.'));
+            const tara = parseFloat(String(item.TARA || item.tara || 0).replace(',', '.')) || 0;
+            const desc = String(item['DESCRIPCION ESP'] || item.DESCRIPCION || item.descripcion || 'SIN DESCRIPCIÓN').trim();
+            if (!agrupado[cod]) agrupado[cod] = { codigo: cod, descripcion: desc, descripcion_chi: '', estado: 'SECO', presentaciones: [] };
+            agrupado[cod].presentaciones.push({ nombre: pres, kg: kg, tara: tara });
+          });
+          maestroFinal = Object.values(agrupado);
+        }
+        if (MODO_NUBE) {
+          await supa.from('maestro_inventario').delete().neq('id', 0);
+          await supa.from('maestro_inventario').insert(maestroFinal.map(m => ({ codigo: m.codigo, descripcion: m.descripcion, descripcion_chi: m.descripcion_chi || '', estado: m.estado || 'SECO', presentaciones: JSON.stringify(m.presentaciones) })));
+        } else {
+          await initIndexedDB(); await dbClear('maestro');
+          for (const m of maestroFinal) await dbPut('maestro', m);
+        }
+        seleccionInicializada = false;
+        document.getElementById('lblMaestro').textContent = `Cargar Maestro (${maestroFinal.length} SKUs)`;
+        mostrarToast(`${maestroFinal.length} artículos cargados`);
+        await cargarTodo();
+      };
+      if (f.name.toLowerCase().endsWith('.json')) {
+        reader.onload = (evt) => { try { procesar(JSON.parse(evt.target.result)); } catch(err){ mostrarToast('Error JSON: ' + err.message, true); } };
+        reader.readAsText(f);
+      } else {
+        reader.onload = (evt) => { try { const wb = XLSX.read(new Uint8Array(evt.target.result), { type: 'array' }); const sheet = wb.Sheets[wb.SheetNames[0]]; procesar(XLSX.utils.sheet_to_json(sheet, { defval: '' })); } catch(err){ mostrarToast('Error Excel: ' + err.message, true); } };
+        reader.readAsArrayBuffer(f);
+      }
+    });
+
+    document.getElementById('btnLimpiarLocal').addEventListener('click', async () => {
+      if (!confirm('¿Borrar todos los datos locales (maestro, conteos, teórico)?')) return;
+      try {
+        await new Promise((resolve) => { const req = indexedDB.deleteDatabase('CorexInvDB'); req.onsuccess = resolve; req.onerror = resolve; req.onblocked = resolve; });
+        dbLocal = null; maestro = []; conteos = []; teorico = []; articulosActivos = new Set(); seleccionInicializada = false;
+        mostrarToast('Base local limpiada. Recargando...');
+        setTimeout(() => location.reload(), 800);
+      } catch (e) { mostrarToast('No se pudo limpiar', true); }
+    });
+
+    // ============================================================
+    // ESCÁNER QR Y MODAL MANUAL (PC)
+    // ============================================================
+    function abrirModalManual() {
+      const modal = document.getElementById('modalManual');
+      const contenido = document.getElementById('modalManualContent');
+      contenido.innerHTML = `
+        <h3 class="font-headline font-bold text-[16px] text-[#E3E2E6]">Escaneo manual (PC)</h3>
+        <p class="text-[12px] text-[#919094]">Ingresa el folio de la tarjeta y el código del artículo (o pega el texto completo del QR):</p>
+        <div class="flex flex-col gap-2">
+          <input id="inputManualFolio" type="text" placeholder="Folio tarjeta: INV-00001" class="w-full h-11 rounded-lg bg-[#0D0E11] border border-[#46464A] px-3 font-mono text-[13px] text-[#E3E2E6] uppercase">
+          <input id="inputManualQR" type="text" placeholder="Código SKU (Ej. AC-0001) o texto QR" class="w-full h-11 rounded-lg bg-[#0D0E11] border border-[#46464A] px-3 font-mono text-[13px] text-[#E3E2E6]">
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btnCancelarManual" type="button" class="h-11 rounded-lg bg-[#292A2D] border border-[#46464A] text-[#C7C6CA] font-semibold text-[12px]">Cancelar</button>
+          <button id="btnConfirmarManual" type="button" class="h-11 rounded-lg bg-[#F59E0B] text-[#2A1700] font-bold text-[12px]">Confirmar</button>
+        </div>
+      `;
+      modal.hidden = false;
+      const inpFolio = document.getElementById('inputManualFolio');
+      const inpQR = document.getElementById('inputManualQR');
+      inpFolio.focus();
+
+      document.getElementById('btnCancelarManual').addEventListener('click', () => { modal.hidden = true; });
+      document.getElementById('btnConfirmarManual').addEventListener('click', () => {
+        const folioManual = inpFolio.value.trim().toUpperCase();
+        const qrTexto = inpQR.value.trim();
+        if (!qrTexto) { mostrarToast('Ingresa el código del artículo o texto QR', true); inpQR.focus(); return; }
+        const tieneFolioEnQR = /(?:FOLIO|INV):\s*([^\n|]+)/i.test(qrTexto);
+        if (!folioManual && !tieneFolioEnQR) {
+          mostrarToast('Ingresa el número de tarjeta (Ej. INV-00001)', true);
+          inpFolio.focus();
+          return;
+        }
+        modal.hidden = true;
+        procesarQR(qrTexto, folioManual);
+        feedbackSensorial(960);
+      });
+    }
+
+    document.getElementById('btnEscanear').addEventListener('click', () => {
+      if (location.protocol === 'https:' || location.hostname === 'localhost') {
+        if (scannerActivo) detenerScanner(); else iniciarScanner();
+      } else {
+        abrirModalManual();
+      }
+    });
+
+    function iniciarScanner() {
+      document.getElementById('reader').style.display = 'block';
+      document.getElementById('btnEscanearText').textContent = 'Detener cámara';
+      html5QrCode = new Html5Qrcode("reader");
+      html5QrCode.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 250, height: 250 } },
+        (decodedText) => { feedbackSensorial(960); procesarQR(decodedText); detenerScanner(); }, () => {}
+      ).then(() => { scannerActivo = true; })
+       .catch(err => { mostrarToast('Cámara: ' + err, true); document.getElementById('btnEscanearText').textContent = 'Escanear QR'; });
+    }
+    function detenerScanner() {
+      if (html5QrCode && scannerActivo) {
+        html5QrCode.stop().then(() => { html5QrCode.clear(); scannerActivo = false; document.getElementById('reader').style.display = 'none'; document.getElementById('btnEscanearText').textContent = 'Escanear QR'; }).catch(() => {});
+      }
+    }
+
+    function procesarQR(texto, folioOverride = '') {
+      let folio = (folioOverride || '').trim().toUpperCase();
+      let codigo = '';
+      let descQR = '';
+
+      const folioMatch = texto.match(/(?:FOLIO|INV):\s*([^\n|]+)/i);
+      if (folioMatch) folio = folioMatch[1].trim().toUpperCase();
+
+      const artMatch = texto.match(/(?:CODIGO|ART):\s*([^\n|]+)/i);
+      if (artMatch) codigo = artMatch[1].trim().toUpperCase();
+
+      const descMatch = texto.match(/(?:DESC|DESCRIPCION):\s*(.+)/i);
+      if (descMatch) descQR = descMatch[1].trim();
+
+      if (!codigo) codigo = texto.trim().toUpperCase();
+
+      if (!folio) {
+        mostrarToast('QR sin folio de tarjeta válido', true);
+        return;
+      }
+
+      const art = maestro.find(m => String(m.codigo).toUpperCase() === codigo);
+      if (!art) { mostrarToast(`SKU "${codigo}" no encontrado en el maestro`, true); return; }
+
+      if (art.presentaciones && art.presentaciones.length > 1) {
+        mostrarSelectorPresentacion(art, folio, codigo, descQR);
+      } else {
+        const pres = art.presentaciones && art.presentaciones[0] ? art.presentaciones[0] : null;
+        cargarTarjetaConArticulo(art, pres, folio, codigo, descQR);
+      }
+    }
+
+    function mostrarSelectorPresentacion(art, folio, codigo, descQR) {
+      const modal = document.getElementById('modalManual');
+      const contenido = document.getElementById('modalManualContent');
+      contenido.innerHTML = `
+        <h3 class="font-headline font-bold text-[16px] text-[#E3E2E6]">Selecciona la Presentación</h3>
+        <p class="text-[12px] text-[#919094]"><strong>${art.codigo}</strong> — ${art.descripcion}</p>
+        <div class="flex flex-col gap-2">
+          ${art.presentaciones.map((p, idx) => `
+            <button type="button" data-idx="${idx}" class="btn-opcion-presentacion w-full flex items-center justify-between p-3 rounded-xl bg-[#0D0E11] border border-[#46464A] hover:border-[#F59E0B] text-left">
+              <div class="flex flex-col">
+                <span class="font-mono text-[14px] font-bold text-[#E3E2E6]">${p.nombre}</span>
+                <span class="text-[11px] text-[#919094]">${p.descripcion || art.descripcion}</span>
+              </div>
+              <span class="font-mono text-[14px] font-bold text-[#4EDEA3]">${parseFloat(p.kg).toLocaleString('es-ES')} Kg</span>
+            </button>
+          `).join('')}
+        </div>
+        <button id="btnCancelarSelector" type="button" class="h-11 rounded-lg bg-[#292A2D] border border-[#46464A] text-[#C7C6CA] font-semibold text-[12px]">Cancelar</button>
+      `;
+      modal.hidden = false;
+      contenido.querySelectorAll('.btn-opcion-presentacion').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = parseInt(btn.getAttribute('data-idx'), 10);
+          modal.hidden = true;
+          cargarTarjetaConArticulo(art, art.presentaciones[idx], folio, codigo, descQR);
+        });
+      });
+      document.getElementById('btnCancelarSelector').addEventListener('click', () => { modal.hidden = true; });
+    }
+
+    // ============================================================
+    // DEDUCCIÓN AUTOMÁTICA Y CONTROL VISUAL NEÓN DEL TIPO DE CONTEO
+    // ============================================================
+    function actualizarIndicadorTipoConteo(tipo, infoExtra = '', habilitarReconteo = false) {
+      tipoConteoActual = tipo;
+      const b1 = document.getElementById('btnTipoC1');
+      const b2 = document.getElementById('btnTipoC2');
+      const b3 = document.getElementById('btnTipoC3');
+      const detalle = document.getElementById('tipoConteoDetalle');
+
+      b1.className = 'tipo-badge';
+      b2.className = 'tipo-badge';
+      b3.className = 'tipo-badge';
+      b3.disabled = !habilitarReconteo;
+
+      if (tipo === 'PRIMER CONTEO') {
+        b1.classList.add('activo-1');
+        detalle.style.color = '#4EDEA3';
+        detalle.textContent = infoExtra || '1er Conteo activo — listo para registrar';
+      } else if (tipo === 'SEGUNDO CONTEO') {
+        b2.classList.add('activo-2');
+        detalle.style.color = '#FFC174';
+        detalle.textContent = infoExtra || '2do Conteo activo — verificación cruzada';
+      } else if (tipo === 'TERCER CONTEO / RECONTEO') {
+        b3.disabled = false;
+        b3.classList.add('activo-3');
+        detalle.style.color = '#FFB4AB';
+        detalle.textContent = infoExtra || 'Reconteo obligatorio — discrepancia entre 1er y 2do conteo';
+      }
+    }
+
+    document.getElementById('btnTipoC1').addEventListener('click', () => {
+      if (!tarjetaLeida) return;
+      actualizarIndicadorTipoConteo('PRIMER CONTEO', 'Seleccionado: 1er Conteo (suma presentaciones distintas)', tarjetaLeida.requiereReconteo);
+    });
+    document.getElementById('btnTipoC2').addEventListener('click', () => {
+      if (!tarjetaLeida) return;
+      actualizarIndicadorTipoConteo('SEGUNDO CONTEO', 'Seleccionado: 2do Conteo (suma presentaciones distintas)', tarjetaLeida.requiereReconteo);
+    });
+    document.getElementById('btnTipoC3').addEventListener('click', () => {
+      if (!tarjetaLeida || !tarjetaLeida.requiereReconteo) return;
+      actualizarIndicadorTipoConteo('TERCER CONTEO / RECONTEO', 'Reconteo activo por discrepancia previa', true);
+    });
+
+    function cargarTarjetaConArticulo(art, pres, folio, codigo, descQR) {
+      const kgPres = pres ? parseFloat(pres.kg || 0) : 0;
+      const tara = pres ? parseFloat(pres.tara || 0) : 0;
+      const nombrePres = pres ? pres.nombre : '';
+      const descFinal = (pres && pres.descripcion) || art.descripcion || descQR || 'SIN DESCRIPCIÓN';
+
+      // Historial de esta tarjeta exacta
+      const previosTarjeta = conteos.filter(c => String(c.tarjeta_serial || c.folio || '').toUpperCase() === folio);
+      const regsC1 = previosTarjeta.filter(c => c.tipo_conteo === 'PRIMER CONTEO');
+      const regsC2 = previosTarjeta.filter(c => c.tipo_conteo === 'SEGUNDO CONTEO');
+      const regsC3 = previosTarjeta.filter(c => c.tipo_conteo === 'TERCER CONTEO / RECONTEO');
+
+      const kgC1 = regsC1.reduce((s, c) => s + (parseFloat(c.total_kg) || 0), 0);
+      const kgC2 = regsC2.reduce((s, c) => s + (parseFloat(c.total_kg) || 0), 0);
+
+      const totalPresentacionesArt = (art.presentaciones && art.presentaciones.length) || 1;
+      const presentacionesContadasC1 = new Set(regsC1.map(r => String(r.unidad || '').toUpperCase()));
+      const presentacionesContadasC2 = new Set(regsC2.map(r => String(r.unidad || '').toUpperCase()));
+
+      // Si ya existen 1er y 2do conteo completos y coinciden en total Kg, bloquear
+      const c1Completo = presentacionesContadasC1.size >= totalPresentacionesArt;
+      const c2Completo = presentacionesContadasC2.size >= totalPresentacionesArt;
+      if (regsC1.length > 0 && regsC2.length > 0 && c1Completo && c2Completo && Math.abs(kgC1 - kgC2) <= TOLERANCIA) {
+        mostrarToast(`Tarjeta ${folio} ya conciliada (1er = 2do conteo). No requiere reconteo.`, true);
+        return;
+      }
+
+      let tipoDeducido = 'PRIMER CONTEO';
+      let detalleDeducido = `Tarjeta ${folio} — inicia 1er Conteo`;
+      let requiereReconteo = false;
+
+      if (regsC1.length > 0 && regsC2.length === 0) {
+        if (totalPresentacionesArt > 1 && presentacionesContadasC1.size < totalPresentacionesArt) {
+          tipoDeducido = 'PRIMER CONTEO';
+          detalleDeducido = `1er Conteo ya tiene ${[...presentacionesContadasC1].join(', ')} — suma otra presentación o cambia a 2do Conteo`;
+        } else {
+          tipoDeducido = 'SEGUNDO CONTEO';
+          detalleDeducido = `Tarjeta ${folio} ya tiene 1er Conteo — inicia 2do Conteo`;
+        }
+      } else if (regsC1.length === 0 && regsC2.length > 0) {
+        tipoDeducido = 'PRIMER CONTEO';
+        detalleDeducido = `Tarjeta ${folio} tiene 2do Conteo — falta 1er Conteo`;
+      } else if (regsC1.length > 0 && regsC2.length > 0 && Math.abs(kgC1 - kgC2) > TOLERANCIA) {
+        tipoDeducido = 'TERCER CONTEO / RECONTEO';
+        detalleDeducido = `Discrepancia detectada (${kgC1.toLocaleString('es-ES')} vs ${kgC2.toLocaleString('es-ES')} Kg) — Reconteo habilitado`;
+        requiereReconteo = true;
+      }
+
+      tarjetaLeida = {
+        folio,
+        codigo,
+        descripcion: descFinal,
+        kgPres,
+        tara,
+        presentacionDefault: nombrePres,
+        presentaciones: art.presentaciones,
+        tipoDeducido,
+        requiereReconteo
+      };
+
+      const badge = document.getElementById('leidoTarjetaBadge');
+      badge.textContent = '🎫 TARJETA: ' + folio;
+      badge.className = 'tarjeta-serial-badge';
+
+      document.getElementById('leidoCodigo').textContent = codigo;
+      document.getElementById('leidoDesc').textContent = descFinal;
+      document.getElementById('leidoPeso').textContent = kgPres > 0 ? `${kgPres} Kg por ${nombrePres}` : 'Peso no definido';
+      document.getElementById('leidoTara').textContent = `Tara: ${tara} Kg`;
+
+      actualizarIndicadorTipoConteo(tipoDeducido, detalleDeducido, requiereReconteo);
+
+      const sel = document.getElementById('selectUnidad');
+      sel.innerHTML = '';
+      if (art.presentaciones && art.presentaciones.length > 0) {
+        art.presentaciones.forEach(p => { const opt = document.createElement('option'); opt.value = p.nombre; opt.textContent = p.nombre; sel.appendChild(opt); });
+        sel.value = nombrePres;
+      }
+
+      document.getElementById('tarjetaLeida').hidden = false;
+      document.getElementById('formConteo').hidden = false;
+      document.getElementById('inputCantidad').value = '';
+      document.getElementById('calculoTotalKg').textContent = '0 Kg';
+      document.getElementById('btnGuardar').disabled = true;
+    }
+
+    const inputCantidad = document.getElementById('inputCantidad');
+    const chkTara = document.getElementById('chkDescontarTara');
+    function actualizarCalculo() {
+      if (!tarjetaLeida) return;
+      const cant = parseFloat(inputCantidad.value) || 0;
+      const taraUnit = chkTara.checked ? tarjetaLeida.tara : 0;
+      const netoUnit = Math.max(0, tarjetaLeida.kgPres - taraUnit);
+      const total = cant * netoUnit;
+      document.getElementById('calculoTotalKg').textContent = total.toLocaleString('es-ES') + ' Kg';
+      document.getElementById('calculoFormula').textContent = chkTara.checked ? `${cant} × (${tarjetaLeida.kgPres} - ${tarjetaLeida.tara}) Kg neto` : `${cant} × ${tarjetaLeida.kgPres} Kg bruto`;
+      document.getElementById('btnGuardar').disabled = !(cant > 0);
+    }
+    inputCantidad.addEventListener('input', actualizarCalculo);
+    chkTara.addEventListener('change', actualizarCalculo);
+    document.getElementById('btnMas').addEventListener('click', () => { inputCantidad.value = (parseFloat(inputCantidad.value) || 0) + 1; actualizarCalculo(); });
+    document.getElementById('btnMenos').addEventListener('click', () => { inputCantidad.value = Math.max(0, (parseFloat(inputCantidad.value) || 0) - 1); actualizarCalculo(); });
+    document.querySelectorAll('.quick-add-btn').forEach(btn => {
+      btn.addEventListener('click', () => { inputCantidad.value = (parseFloat(inputCantidad.value) || 0) + (parseFloat(btn.getAttribute('data-add')) || 0); actualizarCalculo(); });
+    });
+
+    document.getElementById('selectUnidad').addEventListener('change', (e) => {
+      if (!tarjetaLeida) return;
+      const nuevaPres = e.target.value;
+      const art = maestro.find(m => m.codigo === tarjetaLeida.codigo);
+      if (!art || !art.presentaciones) return;
+      const pres = art.presentaciones.find(p => p.nombre === nuevaPres);
+      if (pres) {
+        tarjetaLeida.kgPres = parseFloat(pres.kg || 0);
+        tarjetaLeida.tara = parseFloat(pres.tara || 0);
+        tarjetaLeida.presentacionDefault = pres.nombre;
+        document.getElementById('leidoPeso').textContent = `${pres.kg} Kg por ${pres.nombre}`;
+        document.getElementById('leidoTara').textContent = `Tara: ${pres.tara} Kg`;
+        actualizarCalculo();
+      }
+    });
+
+    function renderizarBotonesUbicacion() {
+      const cont = document.getElementById('ubicacionBotones');
+      cont.innerHTML = '';
+      [...ubicacionesConfig, 'OTRO'].forEach((u, idx) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = u;
+        b.className = idx === 0 ? 'ubicacion-btn h-11 rounded-lg bg-[#292A2D] border-2 border-[#F59E0B] text-[#FFC174] font-semibold text-[12px]' : 'ubicacion-btn h-11 rounded-lg bg-[#1B1B1F] border border-[#46464A] text-[#C7C6CA] font-semibold text-[12px]';
+        b.onclick = () => {
+          document.querySelectorAll('.ubicacion-btn').forEach(x => { x.className = 'ubicacion-btn h-11 rounded-lg bg-[#1B1B1F] border border-[#46464A] text-[#C7C6CA] font-semibold text-[12px]'; });
+          b.className = 'ubicacion-btn h-11 rounded-lg bg-[#292A2D] border-2 border-[#F59E0B] text-[#FFC174] font-semibold text-[12px]';
+          document.getElementById('inputUbicacionOtro').hidden = (u !== 'OTRO');
+        };
+        cont.appendChild(b);
+      });
+    }
+
+    document.getElementById('btnGuardar').addEventListener('click', async () => {
+      if (!tarjetaLeida || !usuario) return;
+
+      const unidad = document.getElementById('selectUnidad').value;
+
+      // Regla: bloquear solo si se repite mismo folio + mismo tipo_conteo + misma presentación (unidad).
+      // Si es distinta presentación (ej. BARITANQUE vs TAMBOR), permite guardar y sumar aunque sea la misma ubicación.
+      const duplicadoMismoTipoYPresentacion = conteos.some(c =>
+        String(c.tarjeta_serial || c.folio || '').toUpperCase() === tarjetaLeida.folio &&
+        c.tipo_conteo === tipoConteoActual &&
+        String(c.unidad || '').toUpperCase() === String(unidad || '').toUpperCase()
+      );
+      if (duplicadoMismoTipoYPresentacion) {
+        mostrarToast(`La tarjeta ${tarjetaLeida.folio} ya tiene ${tipoConteoActual} en ${unidad}.`, true);
+        return;
+      }
+
+      feedbackSensorial(660);
+      const cantidad = parseFloat(inputCantidad.value) || 0;
+      const taraUnit = chkTara.checked ? tarjetaLeida.tara : 0;
+      const netoUnit = Math.max(0, tarjetaLeida.kgPres - taraUnit);
+      const totalKg = cantidad * netoUnit;
+      const ubicBtn = document.querySelector('.ubicacion-btn.border-2');
+      let ubicacion = ubicBtn ? ubicBtn.textContent : 'SIN UBICACIÓN';
+      if (ubicacion === 'OTRO') ubicacion = document.getElementById('inputUbicacionOtro').value.trim() || 'OTRO';
+
+      const registro = {
+        folio: tarjetaLeida.folio,
+        tarjeta_serial: tarjetaLeida.folio,
+        codigo_articulo: tarjetaLeida.codigo,
+        descripcion: tarjetaLeida.descripcion,
+        cantidad,
+        unidad,
+        ubicacion,
+        contador: usuario.nombre,
+        grupo: usuario.grupo,
+        tipo_conteo: tipoConteoActual,
+        kg_presentacion: tarjetaLeida.kgPres,
+        total_kg: totalKg,
+        hora_registro: new Date().toISOString()
+      };
+
+      document.getElementById('btnGuardar').disabled = true;
+      if (MODO_NUBE) {
+        const { error } = await supa.from('conteos').insert([registro]);
+        if (error) { mostrarToast('Error: ' + error.message, true); document.getElementById('btnGuardar').disabled = false; return; }
+      } else {
+        await initIndexedDB();
+        await dbPut('conteos', registro);
+      }
+
+      mostrarToast(`Guardado (${tipoConteoActual} · ${unidad}): ${totalKg.toLocaleString('es-ES')} Kg · ${tarjetaLeida.folio}`);
+      tarjetaLeida = null;
+      document.getElementById('tarjetaLeida').hidden = true;
+      document.getElementById('formConteo').hidden = true;
+      await cargarTodo();
+    });
+
+    // ============================================================
+    // PANTALLA AVANCE (OPERADOR)
+    // ============================================================
+    function renderizarAvance() {
+      const activos = maestro.filter(m => articulosActivos.has(m.codigo));
+      const total = activos.length;
+
+      let conciliadosCount = 0;
+      let totalKgValidados = 0;
+
+      activos.forEach(m => {
+        const res = calcularValorFinal(m.codigo);
+        if (res.estado === 'conciliado') conciliadosCount++;
+        if (res.valor !== null) totalKgValidados += res.valor;
+      });
+
+      const pct = total > 0 ? Math.round((conciliadosCount / total) * 100) : 0;
+      document.getElementById('avancePct').textContent = pct + '%';
+      document.getElementById('progresoFill').style.width = pct + '%';
+      document.getElementById('avanceResumen').textContent = `${conciliadosCount} de ${total} SKUs activos conciliados`;
+      document.getElementById('kpiContados').textContent = conciliadosCount;
+      document.getElementById('kpiFaltan').textContent = Math.max(0, total - conciliadosCount);
+      document.getElementById('kpiEquipoA').textContent = conteos.filter(c => c.grupo === 'A').length;
+      document.getElementById('kpiEquipoB').textContent = conteos.filter(c => c.grupo === 'B').length;
+      document.getElementById('kpiTotalKg').textContent = totalKgValidados.toLocaleString('es-ES') + ' Kg';
+
+      const q = document.getElementById('buscarSku').value.trim().toLowerCase();
+      const lista = document.getElementById('listaSkus');
+      lista.innerHTML = '';
+
+      activos.forEach(m => {
+        const res = calcularValorFinal(m.codigo);
+        const esConciliado = res.estado === 'conciliado';
+        const estadoFiltro = esConciliado ? 'contado' : 'pendiente';
+        if (filtroAvance !== 'all' && filtroAvance !== estadoFiltro) return;
+        if (q && !m.codigo.toLowerCase().includes(q) && !m.descripcion.toLowerCase().includes(q)) return;
+
+        let badgeClass = 'bg-[#343538] text-[#FFC174]';
+        let badgeTexto = 'Pendiente';
+        if (res.estado === 'conciliado') {
+          badgeClass = 'bg-[#00A572] text-[#002114]';
+          badgeTexto = `Conciliado (${res.fuente})`;
+        } else if (res.estado === 'requiere_reconteo') {
+          badgeClass = 'bg-[#F59E0B] text-[#2A1700]';
+          badgeTexto = 'Reconteo';
+        } else if (res.estado === 'alerta') {
+          badgeClass = 'bg-[#93000A] text-[#FFDAD6]';
+          badgeTexto = 'Alerta 3 conteos';
+        } else if (res.estado === 'pendiente_2do' || res.estado === 'pendiente_1er') {
+          badgeClass = 'bg-[#292A2D] text-[#8FD5FF] border border-[#8FD5FF]/40';
+          badgeTexto = res.fuente;
+        }
+
+        const kgMostrar = res.valor !== null ? `${res.valor.toLocaleString('es-ES')} Kg` : 'En revisión';
+        const row = document.createElement('article');
+        row.className = 'card-module mb-0 flex items-center justify-between gap-3';
+        row.innerHTML = `
+          <div class="flex flex-col min-w-0">
+            <span class="font-mono text-[14px] font-bold text-[#E3E2E6]">${m.codigo}</span>
+            <p class="text-[12px] text-[#919094] truncate">${m.descripcion}</p>
+          </div>
+          <div class="flex flex-col items-end shrink-0">
+            <span class="font-mono text-[13px] font-semibold ${esConciliado ? 'text-[#4EDEA3]' : 'text-[#919094]'}">${kgMostrar}</span>
+            <span class="mt-1 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${badgeClass}">${badgeTexto}</span>
+          </div>`;
+        lista.appendChild(row);
+      });
+    }
+
+    document.querySelectorAll('.filter-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('.filter-chip').forEach(c => { c.className = 'filter-chip h-9 rounded-md bg-transparent text-[#C7C6CA] font-semibold text-[12px]'; });
+        chip.className = 'filter-chip h-9 rounded-md bg-[#F59E0B] text-[#2A1700] font-semibold text-[12px]';
+        filtroAvance = chip.getAttribute('data-filter');
+        renderizarAvance();
+      });
+    });
+    document.getElementById('buscarSku').addEventListener('input', renderizarAvance);
+
+    // ============================================================
+    // PANEL SUPERVISOR: CONCILIACIÓN, TEÓRICO, SELECCIÓN Y CIERRE
+    // ============================================================
+    function cambiarSubTabSup(tabId) {
+      ['conciliacion','teorico','seleccion','cierre'].forEach(t => {
+        document.getElementById('supTab' + t.charAt(0).toUpperCase() + t.slice(1)).hidden = (t !== tabId);
+      });
+      document.querySelectorAll('.sup-main-tab').forEach(b => {
+        const act = b.getAttribute('data-suptab') === tabId;
+        b.className = act ? 'sup-main-tab h-9 rounded-md bg-[#F59E0B] text-[#2A1700] font-semibold text-[11px]' : 'sup-main-tab h-9 rounded-md bg-transparent text-[#C7C6CA] font-semibold text-[11px]';
+      });
+      document.querySelectorAll('.nav-sup-btn').forEach(b => {
+        const act = b.getAttribute('data-suptab') === tabId;
+        b.className = act ? 'nav-sup-btn nav-btn activo' : 'nav-sup-btn nav-btn';
+      });
+      if (tabId === 'teorico') renderComparativa();
+      if (tabId === 'seleccion') renderListaSeleccion();
+      if (tabId === 'cierre') renderActaPreview();
+    }
+    document.querySelectorAll('.sup-main-tab, .nav-sup-btn').forEach(btn => {
+      btn.addEventListener('click', () => cambiarSubTabSup(btn.getAttribute('data-suptab')));
+    });
+
+    function renderConciliacion() {
+      const codigosMap = {};
+      conteos.forEach(c => {
+        const cod = String(c.codigo_articulo).toUpperCase();
+        if (!codigosMap[cod]) {
+          const m = maestro.find(x => String(x.codigo).toUpperCase() === cod);
+          codigosMap[cod] = {
+            codigo: cod,
+            descripcion: m ? m.descripcion : c.descripcion,
+            ubicacion: c.ubicacion || '—',
+            folio: c.tarjeta_serial || c.folio || '—'
+          };
+        }
+      });
+
+      const registrosSup = Object.values(codigosMap).map(item => {
+        const calc = calcularValorFinal(item.codigo);
+        return { ...item, ...calc };
+      });
+
+      const requierenReconteo = registrosSup.filter(r => r.estado === 'requiere_reconteo').length;
+      const alertasPersistentes = registrosSup.filter(r => r.estado === 'alerta').length;
+      const totalIncidencias = requierenReconteo + alertasPersistentes;
+
+      const netoValidado = registrosSup.reduce((s, r) => s + (r.valor !== null ? r.valor : 0), 0);
+      const conciliados = registrosSup.filter(r => r.estado === 'conciliado').length;
+
+      document.getElementById('supNetoTotal').textContent = netoValidado.toLocaleString('es-ES') + ' Kg';
+      document.getElementById('kpiAlertas').textContent = `${totalIncidencias} (${requierenReconteo} reconteo)`;
+      document.getElementById('kpiAlertas').className = totalIncidencias > 0 ? 'font-mono font-bold text-[14px] text-[#FFB4AB]' : 'font-mono font-bold text-[14px] text-[#4EDEA3]';
+      document.getElementById('supPct').textContent = (registrosSup.length ? Math.round((conciliados / registrosSup.length) * 100) : 0) + '%';
+
+      const lista = document.getElementById('listaConciliacion');
+      lista.innerHTML = '';
+
+      const filtrados = registrosSup.filter(r => {
+        if (filtroSup === 'all') return true;
+        return r.estado === filtroSup;
+      });
+
+      if (!filtrados.length) {
+        lista.innerHTML = `<div class="card-module text-center text-[12px] text-[#919094]">Sin registros en esta vista</div>`;
+        return;
+      }
+
+      filtrados.forEach(r => {
+        let bordeColor = 'rgba(70,70,74,0.55)';
+        let badgeHtml = `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#343538] text-[#8FD5FF]">${r.fuente || 'Pendiente'}</span>`;
+
+        if (r.estado === 'conciliado') {
+          bordeColor = '#4EDEA3';
+          badgeHtml = `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#00A572] text-[#002114]">Conciliado (${r.fuente})</span>`;
+        } else if (r.estado === 'requiere_reconteo') {
+          bordeColor = '#FFC174';
+          const diff = Math.abs(r.g2 - r.g1);
+          badgeHtml = `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F59E0B] text-[#2A1700]">Reconteo · Dif. ${diff.toLocaleString('es-ES')} Kg</span>`;
+        } else if (r.estado === 'alerta') {
+          bordeColor = '#FFB4AB';
+          badgeHtml = `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#93000A] text-[#FFDAD6]">Alerta · 3 conteos difieren</span>`;
+        }
+
+        // Desglose de presentaciones contadas en 1er y 2do conteo
+        const regsSku = conteos.filter(c => String(c.codigo_articulo).toUpperCase() === r.codigo);
+        const det1 = regsSku.filter(c => c.tipo_conteo === 'PRIMER CONTEO').map(c => `${c.cantidad} ${c.unidad}`).join(' + ');
+        const det2 = regsSku.filter(c => c.tipo_conteo === 'SEGUNDO CONTEO').map(c => `${c.cantidad} ${c.unidad}`).join(' + ');
+
+        const card = document.createElement('article');
+        card.className = 'card-module mb-0';
+        card.style.borderColor = bordeColor;
+        card.innerHTML = `
+          <div class="flex items-center justify-between mb-2 gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="font-mono text-[14px] font-bold text-[#E3E2E6]">${r.codigo}</span>
+              <span class="text-[10px] font-mono text-[#FFC174]">${r.folio}</span>
+              <span class="text-[10px] font-bold text-[#919094] uppercase truncate">${r.ubicacion}</span>
+            </div>
+            ${badgeHtml}
+          </div>
+          <p class="text-[13px] text-[#E3E2E6] mb-2">${r.descripcion}</p>
+          <div class="grid ${r.has3 ? 'grid-cols-3' : 'grid-cols-2'} gap-2">
+            <div class="rounded-lg bg-[#0D0E11] border border-[#46464A] p-2">
+              <span class="block text-[10px] font-bold uppercase text-[#4EDEA3]">1er Conteo</span>
+              <span class="font-mono text-[12px] text-[#E3E2E6]">${r.has1 ? r.g1.toLocaleString('es-ES') + ' Kg' : '—'}</span>
+              ${det1 ? `<span class="block text-[10px] text-[#919094] mt-0.5 truncate">${det1}</span>` : ''}
+            </div>
+            <div class="rounded-lg bg-[#0D0E11] border border-[#46464A] p-2">
+              <span class="block text-[10px] font-bold uppercase text-[#FFC174]">2do Conteo</span>
+              <span class="font-mono text-[12px] text-[#E3E2E6]">${r.has2 ? r.g2.toLocaleString('es-ES') + ' Kg' : '—'}</span>
+              ${det2 ? `<span class="block text-[10px] text-[#919094] mt-0.5 truncate">${det2}</span>` : ''}
+            </div>
+            ${r.has3 ? `
+            <div class="rounded-lg bg-[#0D0E11] border border-[#FFB4AB]/50 p-2">
+              <span class="block text-[10px] font-bold uppercase text-[#FFB4AB]">3er / Reconteo</span>
+              <span class="font-mono text-[12px] text-[#E3E2E6]">${r.g3.toLocaleString('es-ES')} Kg</span>
+            </div>` : ''}
+          </div>
+          ${r.valor !== null ? `<div class="mt-2 pt-2 border-t border-[#46464A]/60 flex justify-between text-[11px]"><span class="text-[#919094]">Físico tomado:</span><span class="font-mono font-bold text-[#4EDEA3]">${r.valor.toLocaleString('es-ES')} Kg</span></div>` : ''}`;
+        lista.appendChild(card);
+      });
+    }
+
+    document.querySelectorAll('.sup-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.sup-tab').forEach(t => { t.className = 'sup-tab h-9 rounded-md bg-transparent text-[#C7C6CA] font-semibold text-[10px]'; });
+        tab.className = 'sup-tab h-9 rounded-md bg-[#F59E0B] text-[#2A1700] font-semibold text-[10px]';
+        filtroSup = tab.getAttribute('data-filter');
+        renderConciliacion();
+      });
+    });
+
+    document.getElementById('btnSubirTeorico').addEventListener('click', async () => {
+      const f = document.getElementById('fileTeorico').files[0];
+      if (!f) { mostrarToast('Selecciona un archivo primero', true); return; }
+      const procesarTeorico = async (data) => {
+        let inserts = [];
+        if (data && !Array.isArray(data) && Array.isArray(data.materiales)) {
+          inserts = data.materiales.map(m => ({ codigo: String(m.codigo || '').trim().toUpperCase(), descripcion: String(m.nombre || m.descripcion || '').trim(), stock_teorico_kg: parseFloat(m.stockKg || m.stock_kg || 0) })).filter(x => x.codigo);
+        } else {
+          const rows = Array.isArray(data) ? data : [];
+          const getVal = (obj, keys) => { const k = Object.keys(obj).find(key => keys.includes(key.toUpperCase().trim())); return k ? obj[k] : ''; };
+          inserts = rows.map(r => ({ codigo: String(getVal(r, ['CODIGO','CÓDIGO','SKU','COD']) || r.codigo || '').trim().toUpperCase(), descripcion: String(getVal(r, ['DESCRIPCION','DESCRIPCIÓN','DESCRIPCION ESP','ARTICULO']) || r.nombre || r.descripcion || '').trim(), stock_teorico_kg: parseFloat(getVal(r, ['STOCK_TEORICO_KG','TEORICO_KG','STOCK_TEORICO','TEORICO','KG']) || r.stockKg || r.stock_teorico_kg || 0) })).filter(x => x.codigo);
+        }
+        if (!inserts.length) { mostrarToast('No hay filas válidas', true); return; }
+        if (MODO_NUBE) {
+          await supa.from('teorico_inventario').delete().neq('id', 0);
+          await supa.from('teorico_inventario').insert(inserts);
+        } else {
+          await initIndexedDB(); await dbClear('teorico');
+          for (const t of inserts) await dbPut('teorico', t);
+        }
+        articulosActivos = new Set();
+        inserts.forEach(t => { if (t.stock_teorico_kg > 0) articulosActivos.add(t.codigo); });
+        seleccionInicializada = true;
+        mostrarToast(`Teórico cargado (${inserts.length} SKUs) · ${articulosActivos.size} activos`);
+        await cargarTodo();
+      };
+      const reader = new FileReader();
+      if (f.name.toLowerCase().endsWith('.json')) {
+        reader.onload = (evt) => { try { procesarTeorico(JSON.parse(evt.target.result)); } catch(err){ mostrarToast('Error JSON: ' + err.message, true); } };
+        reader.readAsText(f);
+      } else {
+        reader.onload = (evt) => { try { const wb = XLSX.read(new Uint8Array(evt.target.result), { type: 'array' }); const sheet = wb.Sheets[wb.SheetNames[0]]; procesarTeorico(XLSX.utils.sheet_to_json(sheet, { defval: '' })); } catch(err){ mostrarToast('Error Excel: ' + err.message, true); } };
+        reader.readAsArrayBuffer(f);
+      }
+    });
+
+    function renderComparativa() {
+      const wrap = document.getElementById('tablaComparativaWrap');
+      const codigosSet = new Set([
+        ...teorico.map(t => String(t.codigo).toUpperCase()),
+        ...conteos.map(c => String(c.codigo_articulo).toUpperCase())
+      ]);
+
+      let html = '<table class="w-full text-left border-collapse"><thead><tr class="border-b border-[#46464A] text-[10px] text-[#919094] uppercase"><th class="py-2 pr-2">Código</th><th class="py-2 pr-2">Descripción</th><th class="py-2 pr-2 text-right">Teórico</th><th class="py-2 pr-2 text-right">1er</th><th class="py-2 pr-2 text-right">2do</th><th class="py-2 pr-2 text-right">3er</th><th class="py-2 pr-2 text-right">Final</th><th class="py-2 text-right">Dif.</th></tr></thead><tbody>';
+
+      codigosSet.forEach(cod => {
+        const t = teorico.find(x => String(x.codigo).toUpperCase() === cod);
+        const m = maestro.find(x => String(x.codigo).toUpperCase() === cod);
+        const desc = (t && t.descripcion) || (m && m.descripcion) || '—';
+        const teoKg = t ? (parseFloat(t.stock_teorico_kg) || 0) : 0;
+        const res = calcularValorFinal(cod);
+
+        const sinResolver = (res.estado === 'requiere_reconteo' || res.estado === 'alerta');
+        const dif = res.valor !== null ? (res.valor - teoKg) : null;
+        const ok = dif !== null && Math.abs(dif) <= TOLERANCIA;
+
+        html += `<tr class="border-b border-[#46464A]/40 ${sinResolver ? 'bg-[#F59E0B]/15' : (ok ? '' : 'bg-[#93000A]/20')}">
+          <td class="py-2 pr-2 font-mono text-[11px]">${cod}</td>
+          <td class="py-2 pr-2 text-[11px]">${desc}</td>
+          <td class="py-2 pr-2 text-right font-mono text-[11px]">${teoKg.toLocaleString('es-ES')}</td>
+          <td class="py-2 pr-2 text-right font-mono text-[11px]">${res.has1 ? res.g1.toLocaleString('es-ES') : '—'}</td>
+          <td class="py-2 pr-2 text-right font-mono text-[11px]">${res.has2 ? res.g2.toLocaleString('es-ES') : '—'}</td>
+          <td class="py-2 pr-2 text-right font-mono text-[11px]">${res.has3 ? res.g3.toLocaleString('es-ES') : '—'}</td>
+          <td class="py-2 pr-2 text-right font-mono font-bold text-[11px] ${sinResolver ? 'text-[#FFC174]' : 'text-[#4EDEA3]'}">${res.valor !== null ? res.valor.toLocaleString('es-ES') : 'Reconteo'}</td>
+          <td class="py-2 text-right font-mono font-bold text-[11px] ${dif === null ? 'text-[#FFC174]' : (ok ? 'text-[#4EDEA3]' : 'text-[#FFB4AB]')}">${dif !== null ? dif.toLocaleString('es-ES') : 'Pend.'}</td>
+        </tr>`;
+      });
+
+      html += '</tbody></table>';
+      wrap.innerHTML = html;
+    }
+
+    function renderListaSeleccion() {
+      const cont = document.getElementById('listaSeleccion');
+      const q = document.getElementById('buscarSel').value.trim().toLowerCase();
+      cont.innerHTML = '';
+      maestro.forEach(m => {
+        if (q && !m.codigo.toLowerCase().includes(q) && !m.descripcion.toLowerCase().includes(q)) return;
+        const activo = articulosActivos.has(m.codigo);
+        const teo = teorico.find(t => t.codigo === m.codigo);
+        const stock = teo ? parseFloat(teo.stock_teorico_kg) || 0 : null;
+        const label = document.createElement('label');
+        label.className = 'flex items-center gap-3 p-2.5 rounded-lg bg-[#0D0E11] border border-[#46464A] cursor-pointer hover:border-[#FFC174]';
+        label.innerHTML = `
+          <input type="checkbox" data-cod="${m.codigo}" ${activo ? 'checked' : ''} class="w-4 h-4 rounded border-[#46464A] text-[#F59E0B] bg-[#1B1B1F]">
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono text-[13px] font-bold text-[#FFC174]">${m.codigo}</span>
+              <span class="font-mono text-[11px] ${stock === 0 ? 'text-[#FFB4AB]' : 'text-[#4EDEA3]'}">${stock === null ? 'sin teórico' : stock.toLocaleString('es-ES') + ' Kg'}</span>
+            </div>
+            <p class="text-[12px] text-[#C7C6CA] truncate">${m.descripcion}</p>
+          </div>`;
+        label.querySelector('input').addEventListener('change', (e) => {
+          if (e.target.checked) articulosActivos.add(m.codigo);
+          else articulosActivos.delete(m.codigo);
+          renderizarAvance();
+        });
+        cont.appendChild(label);
+      });
+    }
+    document.getElementById('buscarSel').addEventListener('input', renderListaSeleccion);
+    document.getElementById('btnSelAll').addEventListener('click', () => { maestro.forEach(m => articulosActivos.add(m.codigo)); renderListaSeleccion(); renderizarAvance(); });
+    document.getElementById('btnSelNone').addEventListener('click', () => { articulosActivos.clear(); renderListaSeleccion(); renderizarAvance(); });
+
+    document.getElementById('btnExportarExcel').addEventListener('click', () => {
+      if (!conteos.length) { mostrarToast('No hay conteos para exportar', true); return; }
+      const rows = [['Fecha/Hora','Tarjeta Serial','Folio','Código','Descripción','Unidad','Cantidad','Kg Pres.','Total Kg','Ubicación','Contador','Grupo','Tipo Conteo']];
+      conteos.forEach(c => rows.push([c.hora_registro ? new Date(c.hora_registro).toLocaleString('es-ES') : '', c.tarjeta_serial || c.folio, c.folio, c.codigo_articulo, c.descripcion, c.unidad, c.cantidad, c.kg_presentacion, c.total_kg, c.ubicacion, c.contador, c.grupo, c.tipo_conteo]));
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Conteos');
+      XLSX.writeFile(wb, `COREX_INV_Conteos_${new Date().toISOString().slice(0,10)}.xlsx`);
+      mostrarToast('Excel descargado');
+    });
+
+    function renderActaPreview() {
+      const codigosSet = new Set([
+        ...teorico.map(t => String(t.codigo).toUpperCase()),
+        ...conteos.map(c => String(c.codigo_articulo).toUpperCase())
+      ]);
+
+      let rowsHtml = '';
+      codigosSet.forEach(cod => {
+        const t = teorico.find(x => String(x.codigo).toUpperCase() === cod);
+        const m = maestro.find(x => String(x.codigo).toUpperCase() === cod);
+        const desc = (t && t.descripcion) || (m && m.descripcion) || '—';
+        const teoKg = t ? (parseFloat(t.stock_teorico_kg) || 0) : 0;
+        const res = calcularValorFinal(cod);
+
+        const fisicoStr = res.valor !== null ? res.valor.toLocaleString('es-ES') : 'PEND. RECONTEO';
+        const difStr = res.valor !== null ? (res.valor - teoKg).toLocaleString('es-ES') : '—';
+        const filaAlerta = (res.estado === 'requiere_reconteo' || res.estado === 'alerta') ? 'background:#ffe5e5;' : '';
+
+        rowsHtml += `<tr style="${filaAlerta}">
+          <td style="border:1px solid #000;padding:3px 5px;font-family:'Courier New',monospace;white-space:nowrap;">${cod}</td>
+          <td style="border:1px solid #000;padding:3px 5px;">${desc}</td>
+          <td style="border:1px solid #000;padding:3px 5px;text-align:right;">${teoKg.toLocaleString('es-ES')}</td>
+          <td style="border:1px solid #000;padding:3px 5px;text-align:right;font-weight:bold;">${fisicoStr}</td>
+          <td style="border:1px solid #000;padding:3px 5px;text-align:right;">${difStr}</td>
+        </tr>`;
+      });
+
+      const html = `
+        <div style="display:flex;align-items:center;gap:14px;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:10px;">
+          <img src="logo-ilv.svg" alt="ILV" style="max-height:52px;max-width:105px;" onerror="this.style.display='none'">
+          <div style="flex:1;text-align:right;line-height:1.3;">
+            <div style="font-size:13px;font-weight:800;letter-spacing:0.5px;">INDUSTRIAS LAS VEGAS</div>
+            <div style="font-size:9.5px;">RIF J-506962624</div>
+            <div style="font-size:8.5px;color:#333;">COREX INV · Control de Inventario Físico</div>
+          </div>
+        </div>
+        <h2 style="text-align:center;font-size:12.5px;font-weight:800;margin:6px 0 10px;letter-spacing:0.5px;">ACTA DE CIERRE DE INVENTARIO FÍSICO</h2>
+        <p style="text-align:justify;font-size:9.5px;line-height:1.5;margin:0 0 10px;">
+          En la ciudad de __________, a los ____ días del mes de __________ del año ____, se reunieron los abajo firmantes con el fin de dejar constancia del cierre del Inventario Físico de Materias Primas realizado en las instalaciones de la empresa. Se deja constancia de los resultados globales obtenidos, los cuales se detallan en la tabla resumen anexa, así como de las diferencias encontradas entre el conteo físico validado y el stock teórico del sistema.
+        </p>
+        <table style="width:100%;border-collapse:collapse;font-size:9px;table-layout:fixed;">
+          <thead>
+            <tr style="background:#e6e6e6;">
+              <th style="border:1px solid #000;padding:3px 5px;text-align:center;width:12%;">Código</th>
+              <th style="border:1px solid #000;padding:3px 5px;text-align:center;width:40%;">Descripción</th>
+              <th style="border:1px solid #000;padding:3px 5px;text-align:center;width:16%;">Teórico (Kg)</th>
+              <th style="border:1px solid #000;padding:3px 5px;text-align:center;width:16%;">Físico (Kg)</th>
+              <th style="border:1px solid #000;padding:3px 5px;text-align:center;width:16%;">Diferencia (Kg)</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+        <div style="display:flex;justify-content:space-around;margin-top:42px;text-align:center;font-size:9.5px;page-break-inside:avoid;">
+          <div><div style="border-top:1px solid #000;width:120px;padding-top:4px;">Contador 1</div></div>
+          <div><div style="border-top:1px solid #000;width:120px;padding-top:4px;">Contador 2</div></div>
+          <div><div style="border-top:1px solid #000;width:120px;padding-top:4px;">Auditor / Supervisor</div></div>
+          <div><div style="border-top:1px solid #000;width:120px;padding-top:4px;">Gerente</div></div>
+        </div>
+      `;
+      document.getElementById('actaPreview').innerHTML = html;
+      document.getElementById('printArea').innerHTML = `<div class="print-acta">${html}</div>`;
+    }
+
+    document.getElementById('btnImprimirActa').addEventListener('click', () => {
+      renderActaPreview();
+      window.print();
+    });
+
+    // ============================================================
+    // TARJETAS FOLIOPRINT
+    // ============================================================
+    function generarQRSVG(serial, codigo, descripcion) {
+      if (!serial) return '';
+      const payload = `FOLIO: ${serial}\nCODIGO: ${codigo || '-'}\nDESC: ${descripcion || '-'}`;
+      try {
+        if (typeof qrcode === 'function') {
+          const qr = qrcode(0, 'M');
+          qr.addData(payload); qr.make();
+          const count = qr.getModuleCount(); const rects = [];
+          for (let r = 0; r < count; r++) for (let c = 0; c < count; c++) if (qr.isDark(r, c)) rects.push(`<rect x="${c}" y="${r}" width="1" height="1" fill="#000000"/>`);
+          return `<svg viewBox="0 0 ${count} ${count}" shape-rendering="crispEdges" aria-label="Código QR ${serial}">${rects.join('')}</svg>`;
+        }
+      } catch (e) {}
+      return '';
+    }
+
+    function esc(str) { return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
+    function generarTarjetaHTML(articulo, serial, fecha, empresa, logoSrc) {
+      const codigo = articulo ? esc(articulo.codigo) : '';
+      const descripcion = articulo ? esc(articulo.descripcion) : '';
+      const unidad = articulo ? esc(articulo.presentaciones && articulo.presentaciones[0] ? articulo.presentaciones[0].nombre : '') : '';
+      const ubicacion = articulo ? esc(articulo.ubicacion || '') : '';
+      const serialMostrar = esc(serial || '');
+      const empresaMostrar = esc(empresa || '');
+      const fechaMostrar = esc(fecha || '');
+      const logoMostrar = esc(logoSrc || '');
+      const qrSVG = (serial) ? generarQRSVG(serial, articulo ? articulo.codigo : '', articulo ? articulo.descripcion : '') : '';
+      const conteoLogoHTML = logoMostrar ? `<img class="conteo-logo" src="${logoMostrar}" alt="" onerror="this.style.display='none'">` : '';
+      const talonLogoHTML = logoMostrar ? `<div class="talon-logo-wrap"><img class="talon-logo" src="${logoMostrar}" alt="" onerror="this.parentElement.style.display='none'"></div>` : '';
+      let fechaLomo = '';
+      if (fecha) { const p = fecha.split('-'); fechaLomo = p.length === 3 ? `${p[2]}/${p[1]}<br>${p[0]}` : fechaMostrar; }
+
+      const bloqueConteoHTML = (titulo) => `
+        <div class="bloque-conteo">
+          <div class="conteo-header">
+            <span class="conteo-badge">${titulo}</span>
+            <span class="conteo-serial">${serialMostrar}</span>
+          </div>
+          <div class="conteo-meta-row">
+            <div class="conteo-empresa-wrap">${conteoLogoHTML}<span class="conteo-empresa">${empresaMostrar}</span></div>
+            <span class="conteo-fecha">${fechaMostrar}</span>
+          </div>
+          <div class="qr-fields-row">
+            <div class="qr-fields-col">
+              <div class="campo"><label>CÓDIGO</label><div class="linea">${codigo}</div></div>
+              <div class="campo" style="margin-bottom:0;"><label>DESCRIPCIÓN</label><div class="linea desc-text">${descripcion}</div></div>
+            </div>
+            ${qrSVG ? `<div class="qr-wrap">${qrSVG}</div>` : ''}
+          </div>
+          <div class="campo-row">
+            <div class="campo"><label>UBICACIÓN</label><div class="linea">${ubicacion}</div></div>
+            <div class="campo"><label>UNIDAD</label><div class="linea">${unidad}</div></div>
+          </div>
+          <div class="campo-row">
+            <div class="campo"><label>CANTIDAD</label><div class="linea"></div></div>
+            <div class="campo"><label>CONTADO POR</label><div class="linea"></div></div>
+          </div>
+          <div class="notas-box"><label>ANOTACIONES / OBSERVACIONES</label><div class="notas-lineas"></div></div>
+          <div class="firma-conteo">Firma Contador</div>
+        </div>`;
+
+      return `
+        <div class="tarjeta">
+          <div class="lomo-colgar">
+            <div class="lomo-agujero"></div>
+            <div class="lomo-texto-vertical">TARJETA INVENTARIO FÍSICO</div>
+            <div class="lomo-serial-box"><span>N° CONTROL</span><strong>${serialMostrar}</strong></div>
+            <div class="lomo-fecha">${fechaLomo}</div>
+          </div>
+          ${bloqueConteoHTML('SEGUNDO CONTEO')}
+          ${bloqueConteoHTML('PRIMER CONTEO')}
+          <div class="talon-control">
+            <div class="talon-titulo">TALÓN DE CONTROL</div>
+            ${talonLogoHTML}
+            <div class="talon-serial">${serialMostrar}</div>
+            ${qrSVG ? `<div class="talon-qr-wrap">${qrSVG}</div>` : ''}
+            <div class="control-campo"><label>EMPRESA / BODEGA</label><div class="linea-corta">${empresaMostrar}</div></div>
+            <div class="control-campo"><label>FECHA EMISIÓN</label><div class="linea-corta">${fechaMostrar}</div></div>
+            <div class="control-campo"><label>RESPONSABLE</label><div class="linea-corta"></div></div>
+            <div class="control-campo"><label>OBSERVACIONES</label><div class="linea-corta"></div><div class="linea-corta" style="margin-top:3px;"></div></div>
+            <div class="control-diferencias">
+              <div class="control-campo"><span>SOBRANTE</span><div class="linea-corta"></div></div>
+              <div class="control-campo"><span>FALTANTE</span><div class="linea-corta"></div></div>
+            </div>
+            <div class="firma-conteo" style="margin-top:8px;">Firma Auditor</div>
+          </div>
+        </div>`;
+    }
+
+    document.getElementById('btnIrTarjetas').addEventListener('click', () => mostrarPantalla('pantallaTarjetas'));
+    document.getElementById('btnVolverSup').addEventListener('click', () => mostrarPantalla('pantallaSupervisor'));
+
+    document.getElementById('btnGenTarjetas').addEventListener('click', () => {
+      const activos = maestro.filter(m => articulosActivos.has(m.codigo));
+      if (!activos.length) { mostrarToast('No hay artículos seleccionados', true); return; }
+      const prefijo = (document.getElementById('prefijoFolio').value || 'INV-').trim().toUpperCase();
+      const folioNum = parseInt(document.getElementById('folioInicial').value, 10) || 1;
+      const fecha = document.getElementById('fechaTarjeta').value;
+      const empresa = 'ALMACÉN ILV';
+      const logoSrc = 'logo-ilv.svg';
+      const cont = document.getElementById('contenedorTarjetas');
+      cont.innerHTML = '';
+
+      let folio = folioNum;
+      for (let i = 0; i < activos.length; i += 3) {
+        const hoja = document.createElement('div');
+        hoja.className = 'hoja';
+        for (let j = 0; j < 3; j++) {
+          const art = activos[i + j];
+          if (art) {
+            const serial = `${prefijo}${String(folio).padStart(5, '0')}`;
+            folio++;
+            hoja.insertAdjacentHTML('beforeend', generarTarjetaHTML(art, serial, fecha, empresa, logoSrc));
+          } else {
+            hoja.insertAdjacentHTML('beforeend', `<div class="tarjeta" style="border:1.5px dashed #ccc;"></div>`);
+          }
+        }
+        cont.appendChild(hoja);
+      }
+      mostrarToast(`${activos.length} tarjetas generadas en ${Math.ceil(activos.length/3)} hojas`);
+    });
+
+    document.getElementById('btnPrintTarjetas').addEventListener('click', () => {
+      const cont = document.getElementById('contenedorTarjetas');
+      if (!cont.children.length) { mostrarToast('Genera las tarjetas primero', true); return; }
+      const hojasHTML = Array.from(cont.querySelectorAll('.hoja')).map(h => h.outerHTML).join('');
+      document.getElementById('printArea').innerHTML = hojasHTML;
+      window.print();
+    });
+
+    document.addEventListener('DOMContentLoaded', async () => { await initIndexedDB(); await cargarTodo(); });
+  </script>
+</body>
+</html>
