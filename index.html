@@ -1337,30 +1337,51 @@ globalThis.tailwind.config = {
       }
     }
 
-    function procesarQR(texto, folioOverride = '') {
-      let folio = (folioOverride || '').trim().toUpperCase();
+       function procesarQR(texto, folioOverride = '') {
+      // Normalizar: convertir todo a una cadena limpia
+      const raw = String(texto || '').replace(/\r/g, '').trim();
+      let folio = String(folioOverride || '').trim().toUpperCase();
       let codigo = '';
       let descQR = '';
 
-      const folioMatch = texto.match(/(?:FOLIO|INV):\s*([^\n|]+)/i);
+      // Estrategia 1: buscar con regex flexible (FOLIO/INV, CODIGO/ART, DESC/DESCRIPCION)
+      // Se admiten separadores: salto de línea, |, ;, coma o espacios
+      const folioMatch = raw.match(/(?:FOLIO|INV|TARJETA)\s*[:=]?\s*([A-Z0-9\-_]+)/i);
       if (folioMatch) folio = folioMatch[1].trim().toUpperCase();
 
-      const artMatch = texto.match(/(?:CODIGO|ART):\s*([^\n|]+)/i);
+      const artMatch = raw.match(/(?:CODIGO|CÓDIGO|ART|SKU|MATERIAL)\s*[:=]?\s*([A-Z0-9\-_.]+)/i);
       if (artMatch) codigo = artMatch[1].trim().toUpperCase();
 
-      const descMatch = texto.match(/(?:DESC|DESCRIPCION):\s*(.+)/i);
+      const descMatch = raw.match(/(?:DESC|DESCRIPCI[OÓ]N|NOMBRE|MATERIAL)\s*[:=]?\s*([^\n|;]+)/i);
       if (descMatch) descQR = descMatch[1].trim();
 
-      if (!codigo) codigo = texto.trim().toUpperCase();
-
+      // Estrategia 2: si no se encontró FOLIO por regex, intentar extraerlo por patrones conocidos
       if (!folio) {
-        mostrarToast('QR sin folio de tarjeta válido', true);
+        const folioPattern = raw.match(/\b(INV|NUM|TAR|FOLIO)[-_ ]?(\d{1,6})\b/i);
+        if (folioPattern) folio = (folioPattern[1] + '-' + folioPattern[2]).toUpperCase();
+      }
+
+      // Estrategia 3: si no hay código por regex, intentar extraerlo por patrones de código (ABC-0000)
+      if (!codigo) {
+        const codePattern = raw.match(/\b([A-Z]{2,4}-\d{3,6})\b/);
+        if (codePattern) codigo = codePattern[1].toUpperCase();
+      }
+
+      // Si viene solo el código, usar todo el texto limpio
+      if (!codigo) codigo = raw.toUpperCase();
+
+      // Validación
+      if (!codigo) { mostrarToast('No se detectó código de artículo en el QR', true); return; }
+      if (!folio) { mostrarToast('QR sin folio de tarjeta (FOLIO: INV-XXXXX)', true); return; }
+
+      // Buscar el SKU en el maestro
+      const art = maestro.find(m => String(m.codigo).toUpperCase() === codigo);
+      if (!art) {
+        mostrarToast(`SKU "${codigo}" no está en el maestro. Cárgalo primero.`, true);
         return;
       }
 
-      const art = maestro.find(m => String(m.codigo).toUpperCase() === codigo);
-      if (!art) { mostrarToast(`SKU "${codigo}" no encontrado en el maestro`, true); return; }
-
+      // Si tiene varias presentaciones, mostrar selector
       if (art.presentaciones && art.presentaciones.length > 1) {
         mostrarSelectorPresentacion(art, folio, codigo, descQR);
       } else {
